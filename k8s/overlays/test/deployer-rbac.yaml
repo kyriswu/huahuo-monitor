@@ -51,6 +51,10 @@ rules:
     verbs: ["get"]
   # Kustomize content hashes prevent a fixed resourceNames list for ConfigMaps.
   - apiGroups: [""]
+    resources: ["endpoints"]
+    resourceNames: ["grafana-auth"]
+    verbs: ["get"]
+  - apiGroups: [""]
     resources: ["configmaps"]
     verbs: ["create", "patch"]
   # Kubernetes RBAC cannot restrict top-level create by resourceNames.

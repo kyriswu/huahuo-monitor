@@ -110,4 +110,10 @@ if [[ -n ${GRAFANA_AUTH_IMAGE:-} ]]; then
         -f k8s/overlays/grafana-auth/network-policy.yaml >&2
 fi
 "${kubectl_test[@]}" apply --server-side --field-manager=huahuo-monitor "${files[@]}" >&2
+if [[ -n ${GRAFANA_AUTH_IMAGE:-} ]]; then
+    "${kubectl_test[@]}" -n ns-monitoring rollout status deployment/grafana-auth --timeout=6m >&2
+    trusted_ips=$("${kubectl_test[@]}" -n ns-monitoring get endpoints grafana-auth -o json |
+        jq -er '[.subsets[]?.addresses[]?.ip] | unique | select(length > 0) | join(",")')
+    "${kubectl_test[@]}" -n ns-monitoring set env deployment/grafana "GF_AUTH_PROXY_WHITELIST=$trusted_ips" >&2
+fi
 kubectl --context "$HUAHUO_TEST_ACK_CONTEXT" -n ns-monitoring rollout status --timeout=6m "${deployments[@]}" >&2
