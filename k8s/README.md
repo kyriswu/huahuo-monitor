@@ -1,6 +1,6 @@
 # Kubernetes 测试集群
 
-监控运行在 `ns-monitoring`。6 个 Deployment 各运行 1 个单容器 Pod。Prometheus 发现 `ns-applications` 内花火 Server 和 Agent 的 Pod，直接抓取声明的 9464 端口。Alloy 读取业务 Pod 标准输出和两个命名空间的 Kubernetes Events。
+监控运行在 `ns-monitoring`。6 个 Deployment 各运行 1 个单容器 Pod。Prometheus 发现同一集群 `ns-applications` 内花火 Server、Agent 和 FunASR API 的 Pod，直接抓取声明的 9464 端口。Alloy 读取 Server、Agent 的 Pod 标准输出和两个命名空间的 Kubernetes Events。
 
 | Pod | 用途 | 默认 PVC |
 | --- | --- | --- |
@@ -62,3 +62,5 @@ kubectl --context "$TEST_CONTEXT" -n ns-monitoring port-forward svc/prometheus 9
 ```
 
 在 Prometheus 检查 `up{job="kube-state-metrics"}` 和 `up{job="application"}`，在 Grafana Kubernetes 看板检查 Pod、工作负载与告警事件。Grafana Explore 可选 Loki 查看 `{job="kubernetes-events"} | logfmt | type="Warning"` 及业务日志。RDS 采集器的 /metrics 独立于外部 API 可用性，通过 `rds_slow_logs_last_success_timestamp_seconds` 检查真实同步。
+
+部署 FunASR API 后，检查 `up{job="application",service="huahuo-funasr",role="api-server",env="test"}`。目标来自 `app.kubernetes.io/name: huahuo-funasr` 的 Pod，容器名是 `api`，指标端点是 `:9464/metrics`。Pod 与 Prometheus 需能通过内网互通，指标端口无需公开。
