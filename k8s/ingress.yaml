@@ -5,10 +5,10 @@ metadata:
   namespace: ns-monitoring
 spec:
   tls:
-    - hosts: [grafana.chuda.cc]
+    - hosts: [grafana.example.test]
       secretName: monitoring-tls
   rules:
-    - host: grafana.chuda.cc
+    - host: grafana.example.test
       http:
         paths:
           - path: /

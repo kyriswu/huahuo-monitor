@@ -12,6 +12,22 @@ patches:
         path: /spec/template/spec/imagePullSecrets
         value:
           - name: acr-credential-secret-aggregation
+  - patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: grafana
+        namespace: ns-monitoring
+      spec:
+        template:
+          spec:
+            containers:
+              - name: grafana
+                env:
+                  - name: GF_SERVER_DOMAIN
+                    value: grafana.hzkeyouxiang.cn
+                  - name: GF_SERVER_ROOT_URL
+                    value: https://grafana.hzkeyouxiang.cn/
   - target:
       kind: Deployment
       name: prometheus
