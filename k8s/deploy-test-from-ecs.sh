@@ -63,7 +63,19 @@ renderer=${HUAHUO_MONITOR_TEST_RENDERER:-k8s/overlays/test/render.sh}
 if [[ $cloud_assistant == true ]]; then
     : "${HUAHUO_MONITOR_TEST_RENDERER:?Set the reviewed test renderer installed on the deployment host}"
 fi
-bash "$renderer" > rendered-all.yaml
+deployments=(deployment/prometheus deployment/grafana deployment/loki deployment/alloy
+    deployment/kube-state-metrics deployment/rds-slow-logs)
+if [[ -n ${GRAFANA_AUTH_IMAGE:-} ]]; then
+    auth_renderer=${HUAHUO_MONITOR_GRAFANA_AUTH_RENDERER:-k8s/overlays/grafana-auth/render.sh}
+    if [[ $cloud_assistant == true ]]; then
+        : "${HUAHUO_MONITOR_GRAFANA_AUTH_RENDERER:?Set the reviewed Grafana auth renderer installed on the deployment host}"
+    fi
+    bash "$renderer" > rendered-base.yaml
+    bash "$auth_renderer" rendered-base.yaml > rendered-all.yaml
+    deployments+=(deployment/grafana-auth)
+else
+    bash "$renderer" > rendered-all.yaml
+fi
 awk '
     function emit() {
         if (document != "" && kind !~ /^(Namespace|ClusterRole|StorageClass|PersistentVolume)$/) {
@@ -92,7 +104,10 @@ if [[ -n "$policy" ]]; then
 fi
 
 "${kubectl_test[@]}" apply --server-side --dry-run=server --field-manager=huahuo-monitor "${files[@]}" >&2
+if [[ -n ${GRAFANA_AUTH_IMAGE:-} ]]; then
+    # Restrict access before Grafana starts accepting proxy identity headers.
+    "${kubectl_test[@]}" apply --server-side --field-manager=huahuo-monitor \
+        -f k8s/overlays/grafana-auth/network-policy.yaml >&2
+fi
 "${kubectl_test[@]}" apply --server-side --field-manager=huahuo-monitor "${files[@]}" >&2
-kubectl --context "$HUAHUO_TEST_ACK_CONTEXT" -n ns-monitoring rollout status --timeout=6m \
-    deployment/prometheus deployment/grafana deployment/loki deployment/alloy \
-    deployment/kube-state-metrics deployment/rds-slow-logs >&2
+kubectl --context "$HUAHUO_TEST_ACK_CONTEXT" -n ns-monitoring rollout status --timeout=6m "${deployments[@]}" >&2

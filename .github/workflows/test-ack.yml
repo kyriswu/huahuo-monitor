@@ -1,6 +1,8 @@
 name: Monitoring test ACK
 
 on:
+  pull_request:
+    branches: [main]
   push:
     branches: [main]
   workflow_dispatch:
@@ -11,7 +13,6 @@ permissions:
 jobs:
   validate:
     name: Validate monitoring stack
-    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -24,12 +25,20 @@ jobs:
       - name: Check Kubernetes schemas
         run: |
           bash k8s/overlays/test/render.sh > "$RUNNER_TEMP/monitoring.yaml"
+          GRAFANA_AUTH_IMAGE='registry.example.test/monitor/grafana-auth@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef' \
+          GRAFANA_PUBLIC_ORIGIN='https://monitor.example.test' \
+          HUAHUO_AUTH_URL='http://huahuo-auth.example-apps.svc.cluster.local:8080' \
+          HUAHUO_AUTH_PUBLIC_ORIGIN='https://auth.example.test' \
+            bash k8s/overlays/grafana-auth/render.sh "$RUNNER_TEMP/monitoring.yaml" \
+            > "$RUNNER_TEMP/monitoring-auth.yaml"
           curl -fsSL --retry 3 \
             https://github.com/yannh/kubeconform/releases/download/v0.8.0/kubeconform-linux-amd64.tar.gz \
             | tar -xz -C "$RUNNER_TEMP" kubeconform
           "$RUNNER_TEMP/kubeconform" -strict -summary -kubernetes-version 1.35.5 \
-            "$RUNNER_TEMP/monitoring.yaml" k8s/application-access.yaml \
+            "$RUNNER_TEMP/monitoring.yaml" "$RUNNER_TEMP/monitoring-auth.yaml" k8s/application-access.yaml \
             k8s/server-metrics-policy.yaml k8s/ingress.yaml k8s/overlays/test/deployer-rbac.yaml
+      - name: Test Grafana authorization gateway
+        run: docker build --target test grafana-auth
       - name: Check service configurations
         run: |
           docker run --rm --entrypoint /bin/promtool \

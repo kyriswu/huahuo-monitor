@@ -1,0 +1,43 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: grafana
+  namespace: ns-monitoring
+spec:
+  template:
+    spec:
+      containers:
+        - name: grafana
+          env:
+            - name: GF_SERVER_DOMAIN
+              value: null
+              valueFrom:
+                configMapKeyRef:
+                  name: grafana-auth-settings
+                  key: GRAFANA_DOMAIN
+            - name: GF_SERVER_ROOT_URL
+              value: null
+              valueFrom:
+                configMapKeyRef:
+                  name: grafana-auth-settings
+                  key: GRAFANA_ROOT_URL
+            - name: GF_AUTH_BASIC_ENABLED
+              value: "false"
+            - name: GF_AUTH_DISABLE_LOGIN_FORM
+              value: "true"
+            - name: GF_AUTH_PROXY_ENABLED
+              value: "true"
+            - name: GF_AUTH_PROXY_HEADER_NAME
+              value: X-WEBAUTH-USER
+            - name: GF_AUTH_PROXY_HEADER_PROPERTY
+              value: username
+            - name: GF_AUTH_PROXY_AUTO_SIGN_UP
+              value: "true"
+            - name: GF_AUTH_PROXY_SYNC_TTL
+              value: "0"
+            - name: GF_AUTH_PROXY_HEADERS
+              value: Name:X-WEBAUTH-NAME Role:X-WEBAUTH-ROLE
+            - name: GF_AUTH_PROXY_HEADERS_ENCODED
+              value: "true"
+            - name: GF_AUTH_PROXY_ENABLE_LOGIN_TOKEN
+              value: "false"

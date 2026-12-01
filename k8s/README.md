@@ -42,7 +42,7 @@ kubectl --context "$TEST_CONTEXT" -n ns-monitoring create configmap rds-slow-log
 
 ## GitHub Actions 发布
 
-[Monitoring test ACK](../.github/workflows/test-ack.yml) 在 `main` 推送时检查 Kubernetes 清单、Prometheus/Loki/Alloy 配置和 RDS 采集器。校验成功后，工作流使用 GitHub OIDC 临时身份串行发布到 test ACK。也可在 Actions 中从 `main` 重新触发。
+[Monitoring test ACK](../.github/workflows/test-ack.yml) 在 `main` 推送时检查 Kubernetes 清单、Prometheus/Loki/Alloy 配置、RDS 采集器和 Grafana 授权网关。校验成功后，工作流使用 GitHub OIDC 临时身份串行发布到 test ACK。也可在 Actions 中从 `main` 重新触发。
 
 workflow 使用北京 Node01（`i-2zeaydxol26pp3dxg1ak`）以及账号 `1472289886746775` 共享的 OIDC Provider `github-actions` 和发布角色 `github-actions-release`。 [Server test ACK 发布配置](https://github.com/kyriswu/huahuo-server/pull/57/files)
 
@@ -53,6 +53,12 @@ Node01 在 `/etc/huahuo-monitor` 保存经过核对的 `deploy-test.sh`、`rende
 云助手只接收与提交 SHA 对应的 JSON 回执。部署日志保存在 ECS 上，可通过 `HUAHUO_MONITOR_DEPLOY_LOG_DIR` 指向已有的私有日志目录，默认写入 `${TMPDIR:-/tmp}`。在已有 test 权限的终端直接运行脚本时，省略 `--cloud-assistant` 即可查看正常诊断输出。
 
 脚本只发布仍为 `main` 最新版本的已验证 SHA，先做服务端 dry-run，再应用监控命名空间的工作负载和已授权的 RoleBinding。测试清单使用现有 ACR 内网仓库的 ARM64 镜像 digest 和 Node01 的五个本地 PV。Server 使用项目既有的默认隔离规则时，单独放行来自监控 Prometheus 的 9464/TCP 指标流量。
+
+## Grafana 统一登录
+
+启用后，由独立的 `grafana-auth` Pod 兑换 `huahuo-auth` 的登录票据并核对权限。鉴权中心的 `viewer`、`editor`、`admin` 分别对应 Grafana 组织的 Viewer、Editor、Admin。Grafana 的 HTTPS 入口指向网关，Grafana Service 仍使用原有的集群内端口。用户在鉴权中心授权后可通过飞书登录。
+
+接入条件和客户端登记见 [Grafana 授权配置](overlays/grafana-auth/README.md)。准备完成后，在 Node01 更新已安装的部署脚本，并让固定命令以 `HUAHUO_MONITOR_GRAFANA_AUTH_RENDERER` 指向已核对的授权渲染脚本。为固定命令设置该配置列出的四个环境变量，部署身份应用更新的 RBAC。设置 `GRAFANA_AUTH_IMAGE` 后，同一个 test workflow 会持续发布并检查授权网关。切换 HTTPS 入口前，先验证来自其他 Pod 的 Grafana 直连被拒绝，再用已授权和未授权的账号各验收一次。
 
 ## 验收
 
