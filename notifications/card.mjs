@@ -92,6 +92,7 @@ export async function prepareNotification(event, read) {
  }
  const github = 'https://github.com/' + repository;
  const passed = run.conclusion === 'success';
+ const serverRelease = repository === 'kyriswu/huahuo-server' && run.name === 'Test server release';
  const [prs, details] = await Promise.all([
   read('/commits/' + run.head_sha + '/pulls?per_page=100').catch(()=>[]),
   read(`/actions/runs/${run.id}/attempts/${run.run_attempt}/jobs?per_page=100`).catch(()=>null),
@@ -104,7 +105,8 @@ export async function prepareNotification(event, read) {
   ?? jobs.find(job=>isPositiveId(job?.id) && failureReasons.has(job.conclusion));
  const runUrl = `${github}/actions/runs/${run.id}/attempts/${run.run_attempt}`;
  const links = [failedJob ? `[查看失败任务](${github}/actions/runs/${run.id}/job/${failedJob.id})` : `[查看 Actions](${runUrl})`];
- if(pr) links.push(`[查看 PR #${pr.number}](${github}/pull/${pr.number})`);
+ if(pr) links.push(`[${serverRelease ? '查看流程 PR' : '查看 PR'} #${pr.number}](${github}/pull/${pr.number})`);
+ if(serverRelease) links.push(`[部署候选与镜像见 Actions 摘要](${runUrl})`);
  const elements = [];
  const textLine = content=>({tag:'div',text:{tag:'plain_text',content}});
  if (!passed && failedJob) {
@@ -126,11 +128,11 @@ export async function prepareNotification(event, read) {
  const kind = ['Server CI','Agent CI'].includes(run.name) ? 'CI' : singleLine(run.name);
  elements.push(
   {tag:'markdown',content:[
-   '**提交** ' + run.head_sha.slice(0,7) + (run.run_attempt > 1 ? ' · 第 ' + run.run_attempt + ' 次运行' : ''),
+   (serverRelease ? '**流程控制提交** ' : '**提交** ') + run.head_sha.slice(0,7) + (run.run_attempt > 1 ? ' · 第 ' + run.run_attempt + ' 次运行' : ''),
    '**时间（北京时间）** ' + describeTime(verified),
    '**部署状态** ' + markdownLiteral(deploymentText),
   ].join('\n\n')},
-  {tag:'markdown',content:'**本次变更重点**\n\n' + changeHighlights(pr,verified).map(point=>'- ' + markdownLiteral(point)).join('\n')},
+  {tag:'markdown',content:(serverRelease ? '**流程改动**\n\n' : '**本次变更重点**\n\n') + changeHighlights(pr,verified).map(point=>'- ' + markdownLiteral(point)).join('\n')},
   {tag:'markdown',content:links.join(' · ')},
  );
  const card = {schema:'2.0',header:{template:passed?'green':run.conclusion==='cancelled'?'grey':'red',

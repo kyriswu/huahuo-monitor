@@ -67,3 +67,13 @@ test('includes the newly enabled Server ACK release workflow',async()=>{
  const data=await prepareNotification(event,reader(event,{jobs:[{id:1,name:'Deploy to test ACK',conclusion:'success'}]}));
  assert.match(JSON.stringify(data.card),/Deploy to test ACK：success/);
 });
+test('labels Server release control metadata without claiming it is the deployed test version',async()=>{
+ const event=fixture();Object.assign(event.workflow_run,{name:'Test server release',path:'.github/workflows/test-server-release.yml',head_branch:'main',event:'workflow_run'});
+ const pr=[{number:84,title:'control change',merged_at:'2026-12-02',merge_commit_sha:'a'.repeat(40),base:{ref:'main',repo:{full_name:repo}}}];
+ const data=await prepareNotification(event,reader(event,{pr,jobs:[{id:1,name:'Deploy to test ACK',conclusion:'success'}]}));
+ const card=JSON.stringify(data.card);
+ assert.match(card,/流程控制提交/);assert.match(card,/流程改动/);assert.match(card,/查看流程 PR/);
+ assert.match(card,/部署候选与镜像见 Actions 摘要/);
+ assert.match(card,/actions\/runs\/17\/attempts\/2/);
+ assert.equal(data.sha,'a'.repeat(40));assert.equal(data.runId,17);
+});
