@@ -1,0 +1,62 @@
+import base64
+import importlib.util
+import json
+import pathlib
+import subprocess
+import tempfile
+import unittest
+
+ROOT = pathlib.Path(__file__).parent
+spec = importlib.util.spec_from_file_location('sender', ROOT / 'sender.py')
+sender = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(sender)
+
+
+def payload(**patch):
+    return dict(repository='kyriswu/huahuo-server', repositoryId=1415659399,
+                runId=17, attempt=1, sha='a' * 40, conclusion='success',
+                card={'schema': '2.0', 'header': {}, 'body': {'elements': []}}, **patch)
+
+
+class SenderTests(unittest.TestCase):
+    def test_valid_payload_and_stable_receipt_key(self):
+        data = payload()
+        encoded = base64.urlsafe_b64encode(json.dumps(data).encode()).decode().rstrip('=')
+        self.assertEqual(sender.decode_payload(encoded), data)
+        self.assertEqual(sender.receipt_key(data), 'actions:1415659399:17:1')
+
+    def test_rejects_bad_identity_and_unbounded_or_ambiguous_payload(self):
+        for patch in ({'repositoryId': 7}, {'repository': 'other/huahuo-server'},
+                      {'runId': True}, {'attempt': 0}, {'sha': 'bad'},
+                      {'conclusion': 'running'}, {'card': {'text': 'x' * 20000}}):
+            data = payload()
+            data.update(patch)
+            encoded = base64.urlsafe_b64encode(json.dumps(data).encode()).decode().rstrip('=')
+            with self.assertRaises(ValueError):
+                sender.decode_payload(encoded)
+        for encoded in ('a\nb', '$(touch /tmp/never)', 'a' * 16001):
+            with self.assertRaises(ValueError):
+                sender.decode_payload(encoded)
+
+    def test_tail_is_never_interpreted_as_shell_even_when_exec_fails(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            marker = pathlib.Path(tmp) / 'injected'
+            script = pathlib.Path(tmp) / 'command.sh'
+            for executable in ('/bin/true', '/nonexistent-executable'):
+                script.write_text('#!/bin/bash\nset -euo pipefail\nexec ' + executable + '\n'
+                                  '# HUAHUO_NOTIFICATION_PAYLOAD\n'
+                                  + 'touch ' + str(marker) + '\nunterminated "$(touch ' + str(marker) + ')')
+                subprocess.run(['/bin/bash', str(script)], capture_output=True, check=False)
+                self.assertFalse(marker.exists())
+
+    def test_rejects_any_endpoint_other_than_the_fixed_internal_project_channel(self):
+        good = 'http://192.168.251.97:8080/hooks/v1/github-actions/' + 'k' * 43 + '/elon/messages'
+        self.assertEqual(sender.validate_endpoint(good), good)
+        for url in (good.replace('github-actions', 'huahuo-server'), good + '?x=1',
+                    good.replace('192.168.251.97:8080', 'other:8080')):
+            with self.assertRaises(ValueError):
+                sender.validate_endpoint(url)
+
+
+if __name__ == '__main__':
+    unittest.main()

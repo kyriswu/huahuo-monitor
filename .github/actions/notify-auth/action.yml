@@ -1,0 +1,30 @@
+name: Notify Auth elon
+description: Send verified workflow results through the shared Auth notification project.
+inputs:
+  github-token:
+    description: Read-only token for this repository's run and change metadata.
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      with:
+        node-version: '26.11.0'
+        package-manager-cache: false
+    - uses: aliyun/setup-aliyun-cli-action@09a5f86915bb556e27bf050e9a5e339aeb073df5 # v1
+      with:
+        version: '3.5.3'
+    - uses: aliyun/configure-aliyun-credentials-action@1e5248c8d5d93a8781ac344a68e19a43341e79e6 # v1.1.0
+      with:
+        oidc-provider-arn: acs:ram::1472289886746775:oidc-provider/github-actions
+        role-to-assume: acs:ram::1472289886746775:role/github-actions-release
+        audience: sts.aliyuncs.com
+        role-session-expiration: 900
+        role-session-name: gha-notify-${{ github.run_id }}-${{ github.run_attempt }}
+    - name: Send result through Auth
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        NOTIFY_ACTION_PATH: ${{ github.action_path }}
+        AUTH_NOTIFY_COMMAND_ID: c-bj074uza3emqgw0
+      run: node "$NOTIFY_ACTION_PATH/../../../notifications/invoke.mjs"
