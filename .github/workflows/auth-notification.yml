@@ -1,0 +1,27 @@
+name: Notify Auth elon
+
+on:
+  workflow_run:
+    workflows: [Monitoring test ACK]
+    types: [completed]
+
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+  id-token: write
+
+jobs:
+  notify:
+    if: github.repository == 'kyriswu/huahuo-monitor' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      # The default-branch source is trusted; upstream run code and artifacts are never executed.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/notify-auth
+        with:
+          github-token: ${{ github.token }}

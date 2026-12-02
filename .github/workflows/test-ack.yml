@@ -49,6 +49,14 @@ jobs:
             grafana/loki:3.7.10 -config.file=/etc/loki/loki.yml -verify-config
           docker run --rm -v "$PWD/k8s/config.alloy:/etc/alloy/config.alloy:ro" \
             grafana/alloy:v1.22.0 validate /etc/alloy/config.alloy
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '26.11.0'
+          package-manager-cache: false
+      - name: Test shared Auth notifications
+        run: |
+          node --test notifications/*.test.mjs
+          python3 -m unittest discover -s notifications -p 'test_*.py'
       - name: Test RDS collector and check deployment scripts
         run: |
           python3 -m unittest discover -s rds-slow-logs
