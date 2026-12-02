@@ -61,3 +61,9 @@ test('does not treat the existing production approval check as a deployment',asy
  assert.match(JSON.stringify(data.card),/本次未执行部署/);
  assert.doesNotMatch(JSON.stringify(data.card),/no deployment/);
 });
+
+test('includes the newly enabled Server ACK release workflow',async()=>{
+ const event=fixture();Object.assign(event.workflow_run,{name:'Test server release',path:'.github/workflows/test-server-release.yml'});
+ const data=await prepareNotification(event,reader(event,{jobs:[{id:1,name:'Deploy to test ACK',conclusion:'success'}]}));
+ assert.match(JSON.stringify(data.card),/Deploy to test ACK：success/);
+});

@@ -1,6 +1,6 @@
 // Shared formatter. Only GitHub API data from the default-branch workflow is used.
 export const repositories = {
- 'kyriswu/huahuo-server': {id:1415659399,label:'花火 Server',workflows:{'Server CI':'.github/workflows/release-smoke-check.yml','Main release readiness':'.github/workflows/main-release-readiness.yml','Release smoke':'.github/workflows/release-smoke.yml'}},
+ 'kyriswu/huahuo-server': {id:1415659399,label:'花火 Server',workflows:{'Server CI':'.github/workflows/release-smoke-check.yml','Main release readiness':'.github/workflows/main-release-readiness.yml','Release smoke':'.github/workflows/release-smoke.yml','Test server release':'.github/workflows/test-server-release.yml'}},
  'kyriswu/huahuo-agent': {id:1427064230,label:'花火 Agent',workflows:{'Agent CI':'.github/workflows/agent-ci.yml','Main release readiness':'.github/workflows/main-release-readiness.yml'}},
  'kyriswu/huahuo-auth': {id:1475357115,label:'花火 Auth',workflows:{'Auth shared service · test ACK':'.github/workflows/test-ack.yml'}},
  'kyriswu/huahuo-monitor': {id:1466054194,label:'花火监控',workflows:{'Monitoring test ACK':'.github/workflows/test-ack.yml'}},
@@ -113,10 +113,11 @@ export async function prepareNotification(event, read) {
   elements.push(textLine('失败原因  ' + failureReasons.get(failedJob.conclusion)));
  }
  const deploymentNames = {
-  'kyriswu/huahuo-monitor': ['Deploy to test ACK'],
-  'kyriswu/huahuo-auth': ['Deploy the shared Auth to test ACK'],
+  'kyriswu/huahuo-monitor': {'Monitoring test ACK':['Deploy to test ACK']},
+  'kyriswu/huahuo-server': {'Test server release':['Deploy to test ACK']},
+  'kyriswu/huahuo-auth': {'Auth shared service · test ACK':['Deploy the shared Auth to test ACK']},
  };
- const deployment = jobs.filter(job=>(deploymentNames[repository] ?? []).includes(job.name));
+ const deployment = jobs.filter(job=>(deploymentNames[repository]?.[run.name] ?? []).includes(job.name));
  const jobsComplete = Array.isArray(details?.jobs) && (details.total_count ?? jobs.length) <= jobs.length;
  const deploymentText = !jobsComplete ? '部署状态未确认，查看 Actions' : !deployment.length ? '本次未执行部署'
   : deployment.slice(0,3).map(job=>singleLine(job.name) + '：' + (conclusions.has(job.conclusion) ? job.conclusion : 'unknown')).join('；')
