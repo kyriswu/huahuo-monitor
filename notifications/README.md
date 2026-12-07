@@ -4,6 +4,8 @@
 
 结果卡片包含仓库、分支、提交、北京时间、耗时、变更重点、失败阶段和 Actions/PR 链接。部署摘要按实际 job conclusion 展示；纯 CI 不声称完成了部署。PR 标题、正文、分支和 job 名称均只作为有界文本处理。
 
+Server 测试发布卡片显示 `test ← 合并来源分支`、本次候选/发布提交及对应业务 PR 的变更，不显示 main 的控制提交或流程改动。候选 SHA 取自该 run attempt 的 `Check test deployment eligibility` job 核验记录，不能取通知运行时的 test HEAD。test push CI 使用同样的来源格式；没有对应合并 PR 的直接推送显示 `test ← local/test`。GitHub 数据读取失败时明确标记未确认，不能用控制提交冒充发布提交。日志只解析固定 JSON 核验行，不执行日志内容；签名日志下载仅允许 GitHub 使用的 Azure Blob HTTPS 地址，且不携带 GitHub token。
+
 ## 调用与权限
 
 通知 workflow 在默认 main 分支运行，只使用自身代码或固定 SHA 的本 action，独立读取准确 run attempt 的 GitHub API 元数据。不执行触发分支代码，不读取其缓存或产物，不持有飞书机器人 Webhook/签名密钥，也不需要新增 GitHub token。

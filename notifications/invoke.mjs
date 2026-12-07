@@ -2,6 +2,7 @@ import {execFileSync} from 'node:child_process';
 import {readFile,appendFile} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
 import {prepareNotification} from './card.mjs';
+import {githubReader} from './github.mjs';
 const instance='i-2zeaydxol26pp3dxg1ak';
 const region=['--region','cn-beijing','--RegionId','cn-beijing'];
 export function invokeArgs(payload,command,runId,attempt) {
@@ -24,25 +25,12 @@ function cloud(args) {
  try{return JSON.parse(execFileSync('aliyun',args,{encoding:'utf8',timeout:20000,maxBuffer:256*1024,stdio:['ignore','pipe','pipe']}));}
  catch{throw Error('NOTIFICATION_CLOUD_REQUEST_FAILED');}
 }
-async function readBounded(response,limit) {
- const chunks=[];let size=0;
- try {for await(const chunk of response.body??[]){size+=chunk.byteLength;if(size>limit)throw Error('limit');chunks.push(chunk);}
-  return JSON.parse(Buffer.concat(chunks).toString('utf8'));
- } finally {await response.body?.cancel().catch(()=>undefined);}
-}
 async function main() {
  const env=process.env;
  if(env.GITHUB_EVENT_NAME!=='workflow_run'||env.GITHUB_REF!=='refs/heads/main'||!env.GH_TOKEN) throw Error('NOTIFICATION_CONTEXT_INVALID');
  const event=JSON.parse(await readFile(env.GITHUB_EVENT_PATH,'utf8'));
  if(event.repository?.full_name!==env.GITHUB_REPOSITORY)throw Error('NOTIFICATION_CONTEXT_INVALID');
- const read=async path=>{
-  const response=await fetch(`https://api.github.com/repos/${env.GITHUB_REPOSITORY}${path}`,{
-   headers:{Accept:'application/vnd.github+json',Authorization:`Bearer ${env.GH_TOKEN}`,'X-GitHub-Api-Version':'2022-11-28'},
-   redirect:'error',signal:AbortSignal.timeout(10000),
-  });
-  if(!response.ok){await response.body?.cancel();throw Error('NOTIFICATION_GITHUB_READ_FAILED');}
-  return readBounded(response,2*1024*1024);
- };
+ const read=githubReader(env.GITHUB_REPOSITORY,env.GH_TOKEN);
  const data=await prepareNotification(event,read);
  const encoded=Buffer.from(JSON.stringify(data)).toString('base64url');
  const command=env.AUTH_NOTIFY_COMMAND_ID;
