@@ -4,7 +4,9 @@
 
 结果卡片包含仓库、分支、提交、北京时间、耗时、变更重点、失败阶段和 Actions/PR 链接。部署摘要按实际 job conclusion 展示；纯 CI 不声称完成了部署。PR 标题、正文、分支和 job 名称均只作为有界文本处理。
 
-Server 测试发布卡片显示 `test ← 合并来源分支`、本次候选/发布提交及对应业务 PR 的变更，不显示 main 的控制提交或流程改动。候选 SHA 取自该 run attempt 的 `Check test deployment eligibility` job 核验记录，不能取通知运行时的 test HEAD。test push CI 使用同样的来源格式；没有对应合并 PR 的直接推送显示 `test ← local/test`。GitHub 数据读取失败时明确标记未确认，不能用控制提交冒充发布提交。日志只解析固定 JSON 核验行，不执行日志内容；签名日志下载仅允许 GitHub 使用的 Azure Blob HTTPS 地址，且不携带 GitHub token。
+Server 测试发布和 test push CI 统一显示 `origin-test <- 来源端/来源分支`：合并 PR 为 `origin-test <- origin/codex/xxx`，标准 Git 本地合并记录为 `origin-test <- local/codex/xxx`，本地直接推送 test 为 `origin-test <- local/test`。标准 remote-tracking 合并保留记录中的远端名。快进合并或改写合并说明不保留原分支名时，按本地 test 推送显示，不猜来源。
+
+测试发布卡片展示本次候选/发布提交及对应业务 PR 的变更，不显示 main 的控制提交或流程改动。候选 SHA 取自该 run attempt 的 `Check test deployment eligibility` job 核验记录，不能取通知运行时的 test HEAD。GitHub 数据读取失败时明确标记未确认，不能用控制提交冒充发布提交。日志只解析固定 JSON 核验行，不执行日志内容；签名日志下载仅允许 GitHub 使用的 Azure Blob HTTPS 地址，且不携带 GitHub token。
 
 ## 调用与权限
 

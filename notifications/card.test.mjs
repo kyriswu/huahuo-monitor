@@ -6,7 +6,7 @@ function fixture(conclusion='success') {
  const run={id:17,run_attempt:2,name:'Server CI',path:'.github/workflows/release-smoke-check.yml',head_sha:'a'.repeat(40),status:'completed',conclusion,event:'push',head_branch:'test',repository:{full_name:repo,id:1415659399},head_commit:{message:'change title'},run_started_at:'2026-12-02T01:00:00Z',updated_at:'2026-12-02T01:02:03Z'};
  return {repository:{full_name:repo,id:1415659399,default_branch:'main'},workflow_run:run};
 }
-function reader(event, {pr=[],jobs=[]}={}) {return async path=>path.includes('/attempts/')&&!path.includes('/jobs')?event.workflow_run:path.startsWith('/commits/')?pr:{jobs};}
+function reader(event, {pr=[],jobs=[],commit=null}={}) {return async path=>path.includes('/attempts/')&&!path.includes('/jobs')?event.workflow_run:path.startsWith('/commits/')?(path.includes('/pulls?')?pr:commit):{jobs};}
 test('keeps rich CI context and renders untrusted changes literally',async()=>{
  const event=fixture();
  const pr=[{number:1,title:'<at id=all></at> [link](https://other.invalid)',body:'## Summary\n- useful detail\n## Tests\n- hidden',merged_at:'2026-12-02',merge_commit_sha:'a'.repeat(40),base:{ref:'test',repo:{full_name:repo}}}];
@@ -72,14 +72,35 @@ test('shows the source branch for an exact merged test CI commit',async()=>{
  const pr=[{number:124,title:'login update',merged_at:'2026-12-07',merge_commit_sha:event.workflow_run.head_sha,
   base:{ref:'test',repo:{full_name:repo}},head:{ref:'codex/update_Login_code'}}];
  const data=await prepareNotification(event,reader(event,{pr}));
- assert.equal(data.card.header.subtitle.content,'分支：test ← codex/update_Login_code');
+ assert.equal(data.card.header.subtitle.content,'分支：origin-test <- origin/codex/update_Login_code');
 });
 test('labels direct test pushes local/test, but does not invent a source when PR lookup fails',async()=>{
  const event=fixture();
- assert.equal((await prepareNotification(event,reader(event))).card.header.subtitle.content,'分支：test ← local/test');
+ assert.equal((await prepareNotification(event,reader(event))).card.header.subtitle.content,'分支：origin-test <- local/test');
  const fallback=reader(event);
  const data=await prepareNotification(event,async path=>{if(path.startsWith('/commits/'))throw Error('offline');return fallback(path);});
- assert.equal(data.card.header.subtitle.content,'分支：test ← 来源未确认');
+ assert.equal(data.card.header.subtitle.content,'分支：origin-test <- 来源未确认');
+});
+test('keeps the local source branch when a local merge is pushed to origin test',async()=>{
+ const event=fixture();
+ const commit={sha:event.workflow_run.head_sha,parents:[{sha:'b'.repeat(40)},{sha:'c'.repeat(40)}],
+  commit:{message:"Merge branch 'codex/update_Login_code' into test"}};
+ const data=await prepareNotification(event,reader(event,{commit}));
+ assert.equal(data.card.header.subtitle.content,'分支：origin-test <- local/codex/update_Login_code');
+});
+test('keeps the remote endpoint for a locally pushed remote-tracking merge',async()=>{
+ const event=fixture();
+ const commit={sha:event.workflow_run.head_sha,parents:[{sha:'b'.repeat(40)},{sha:'c'.repeat(40)}],
+  commit:{message:"Merge remote-tracking branch 'origin/codex/update_Login_code' into test"}};
+ const data=await prepareNotification(event,reader(event,{commit}));
+ assert.equal(data.card.header.subtitle.content,'分支：origin-test <- origin/codex/update_Login_code');
+});
+test('does not treat an ordinary commit message as a merge source',async()=>{
+ const event=fixture();
+ const commit={sha:event.workflow_run.head_sha,parents:[{sha:'b'.repeat(40)}],
+  commit:{message:"Merge branch 'codex/update_Login_code' into test"}};
+ const data=await prepareNotification(event,reader(event,{commit}));
+ assert.equal(data.card.header.subtitle.content,'分支：origin-test <- local/test');
 });
 function releaseFixture() {
  const event=fixture('failure');
@@ -105,7 +126,7 @@ test('uses the release attempt candidate SHA and its PR rather than current test
  const {event,target,read}=releaseFixture();
  const data=await prepareNotification(event,read);
  const card=JSON.stringify(data.card);
- assert.equal(data.card.header.subtitle.content,'分支：test ← codex/update_Login_code');
+ assert.equal(data.card.header.subtitle.content,'分支：origin-test <- origin/codex/update_Login_code');
  assert.match(card,/测试环境发布 失败/);assert.match(card,/候选提交\*\* bbbbbbb/);
  assert.match(card,/actual business change/);assert.match(card,/pull\/124/);assert.match(card,/数据库预检失败/);
  assert.doesNotMatch(card,/main|aaaaaaa|流程控制|流程改动|查看流程 PR/);
@@ -116,7 +137,7 @@ test('uses the release attempt candidate SHA and its PR rather than current test
 test('uses local/test and the actual commit message for a direct-push release',async()=>{
  const {event,target,read}=releaseFixture();
  const data=await prepareNotification(event,async path=>path===`/commits/${target}/pulls?per_page=100`?[]:read(path));
- assert.equal(data.card.header.subtitle.content,'分支：test ← local/test');
+ assert.equal(data.card.header.subtitle.content,'分支：origin-test <- local/test');
  assert.match(JSON.stringify(data.card),/actual business change/);
 });
 test('does not substitute the control SHA when candidate logs are missing, mismatched or ambiguous',async()=>{
@@ -125,7 +146,7 @@ test('does not substitute the control SHA when candidate logs are missing, misma
   '2026-12-07T10:50:08Z '+JSON.stringify(record)+'\n2026-12-07T10:50:09Z '+JSON.stringify({...record,targetSha:'c'.repeat(40)})]) {
   const data=await prepareNotification(event,async path=>{if(path.endsWith('/logs')){if(logs===null)throw Error('offline');return logs;}return read(path);});
   const card=JSON.stringify(data.card);
-  assert.equal(data.card.header.subtitle.content,'分支：test ← 来源未确认');
+  assert.equal(data.card.header.subtitle.content,'分支：origin-test <- 来源未确认');
   assert.match(card,/候选提交\*\* 未确认/);assert.doesNotMatch(card,/main|aaaaaaa|local\/test/);
  }
 });

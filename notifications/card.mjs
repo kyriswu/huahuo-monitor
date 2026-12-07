@@ -98,6 +98,20 @@ async function testReleaseSha(run, jobs, read) {
  return revisions.size === 1 ? [...revisions][0] : null;
 }
 
+function testBranchSource(pr, prs, commit, sha) {
+ const head = singleLine(pr?.head?.ref);
+ if (head) return 'origin/' + head;
+ if (pr || !Array.isArray(prs) || prs.length >= 100) return '来源未确认';
+ if (commit?.sha === sha && Array.isArray(commit.parents) && commit.parents.length > 1) {
+  const message = singleLine(commit.commit?.message);
+  const local = /^Merge branch '([^']+)'(?: into test)?$/u.exec(message);
+  if (local) return 'local/' + local[1];
+  const remote = /^Merge remote-tracking branch '([^']+\/[^']+)'(?: into test)?$/u.exec(message);
+  if (remote) return remote[1];
+ }
+ return 'local/test';
+}
+
 export async function prepareNotification(event, read) {
  const repository = event.repository?.full_name;
  const run = event.workflow_run;
@@ -115,17 +129,15 @@ export async function prepareNotification(event, read) {
  const jobs = Array.isArray(details?.jobs) ? details.jobs : [];
  const displaySha = serverRelease ? await testReleaseSha(run,jobs,read) : run.head_sha;
  const displayBranch = serverRelease ? 'test' : singleLine(run.head_branch);
+ const testUpdate = serverRelease || (displayBranch === 'test' && run.event === 'push');
  const [prs, commit] = displaySha ? await Promise.all([
   read('/commits/' + displaySha + '/pulls?per_page=100').catch(()=>null),
-  serverRelease ? read('/commits/' + displaySha).catch(()=>null) : null,
+  testUpdate ? read('/commits/' + displaySha).catch(()=>null) : null,
  ]) : [null,null];
  const pr = Array.isArray(prs) ? prs.find(pr=>isPositiveId(pr?.number) && pr.merged_at
   && pr.base?.ref === displayBranch && pr.base.repo?.full_name === repository && pr.merge_commit_sha === displaySha) : null;
  let branchText = displayBranch;
- if (serverRelease || (displayBranch === 'test' && run.event === 'push')) {
-  const source = singleLine(pr?.head?.ref) || (!pr && Array.isArray(prs) && prs.length < 100 ? 'local/test' : '来源未确认');
-  branchText += ' ← ' + source;
- }
+ if (testUpdate) branchText = 'origin-test <- ' + testBranchSource(pr,prs,commit,displaySha);
  const failedJob = jobs.find(job=>isPositiveId(job?.id) && failureReasons.has(job.conclusion)
   && !['Server CI','Release impact report'].includes(job.name))
   ?? jobs.find(job=>isPositiveId(job?.id) && failureReasons.has(job.conclusion));
