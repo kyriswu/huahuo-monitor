@@ -80,6 +80,24 @@ function validateRun(run, repository) {
   || run.status !== 'completed' || !conclusions.has(run.conclusion)) throw Error('NOTIFICATION_EVENT_INVALID');
 }
 
+async function testReleaseSha(run, jobs, read) {
+ const candidates = jobs.filter(job=>job.name === 'Check test deployment eligibility'
+  && isPositiveId(job.id) && job.run_id === run.id && job.head_sha === run.head_sha);
+ if (candidates.length !== 1) return null;
+ const logs = await read(`/actions/jobs/${candidates[0].id}/logs`).catch(()=>null);
+ if (typeof logs !== 'string' || Buffer.byteLength(logs) > 2*1024*1024) return null;
+ const revisions = new Set();
+ for (const line of logs.split('\n')) {
+  const match = /^\d{4}-\d{2}-\d{2}T[\d:.]+Z (\{.*\})\r?$/u.exec(line);
+  if (!match) continue;
+  let record;
+  try { record = JSON.parse(match[1]); } catch { continue; }
+  if (['candidate-verified','skipped'].includes(record?.status) && record.controlSha === run.head_sha
+   && /^[a-f0-9]{40}$/.test(record.targetSha ?? '')) revisions.add(record.targetSha);
+ }
+ return revisions.size === 1 ? [...revisions][0] : null;
+}
+
 export async function prepareNotification(event, read) {
  const repository = event.repository?.full_name;
  const run = event.workflow_run;
@@ -93,20 +111,27 @@ export async function prepareNotification(event, read) {
  const github = 'https://github.com/' + repository;
  const passed = run.conclusion === 'success';
  const serverRelease = repository === 'kyriswu/huahuo-server' && run.name === 'Test server release';
- const [prs, details] = await Promise.all([
-  read('/commits/' + run.head_sha + '/pulls?per_page=100').catch(()=>[]),
-  read(`/actions/runs/${run.id}/attempts/${run.run_attempt}/jobs?per_page=100`).catch(()=>null),
- ]);
- const pr = Array.isArray(prs) ? prs.find(pr=>isPositiveId(pr?.number) && pr.merged_at
-  && pr.base?.ref === run.head_branch && pr.base.repo?.full_name === repository && pr.merge_commit_sha === run.head_sha) : null;
+ const details = await read(`/actions/runs/${run.id}/attempts/${run.run_attempt}/jobs?per_page=100`).catch(()=>null);
  const jobs = Array.isArray(details?.jobs) ? details.jobs : [];
+ const displaySha = serverRelease ? await testReleaseSha(run,jobs,read) : run.head_sha;
+ const displayBranch = serverRelease ? 'test' : singleLine(run.head_branch);
+ const [prs, commit] = displaySha ? await Promise.all([
+  read('/commits/' + displaySha + '/pulls?per_page=100').catch(()=>null),
+  serverRelease ? read('/commits/' + displaySha).catch(()=>null) : null,
+ ]) : [null,null];
+ const pr = Array.isArray(prs) ? prs.find(pr=>isPositiveId(pr?.number) && pr.merged_at
+  && pr.base?.ref === displayBranch && pr.base.repo?.full_name === repository && pr.merge_commit_sha === displaySha) : null;
+ let branchText = displayBranch;
+ if (serverRelease || (displayBranch === 'test' && run.event === 'push')) {
+  const source = singleLine(pr?.head?.ref) || (!pr && Array.isArray(prs) && prs.length < 100 ? 'local/test' : '来源未确认');
+  branchText += ' ← ' + source;
+ }
  const failedJob = jobs.find(job=>isPositiveId(job?.id) && failureReasons.has(job.conclusion)
   && !['Server CI','Release impact report'].includes(job.name))
   ?? jobs.find(job=>isPositiveId(job?.id) && failureReasons.has(job.conclusion));
  const runUrl = `${github}/actions/runs/${run.id}/attempts/${run.run_attempt}`;
  const links = [failedJob ? `[查看失败任务](${github}/actions/runs/${run.id}/job/${failedJob.id})` : `[查看 Actions](${runUrl})`];
- if(pr) links.push(`[${serverRelease ? '查看流程 PR' : '查看 PR'} #${pr.number}](${github}/pull/${pr.number})`);
- if(serverRelease) links.push(`[部署候选与镜像见 Actions 摘要](${runUrl})`);
+ if(pr) links.push(`[查看 PR #${pr.number}](${github}/pull/${pr.number})`);
  const elements = [];
  const textLine = content=>({tag:'div',text:{tag:'plain_text',content}});
  if (!passed && failedJob) {
@@ -125,19 +150,21 @@ export async function prepareNotification(event, read) {
   : deployment.slice(0,3).map(job=>singleLine(job.name) + '：' + (conclusions.has(job.conclusion) ? job.conclusion : 'unknown')).join('；')
    + (deployment.length > 3 ? `；另 ${deployment.length-3} 项，见 Actions` : '');
  const status = ({success:'通过',failure:'失败',cancelled:'已取消',timed_out:'超时',skipped:'已跳过',neutral:'中立',action_required:'需人工处理',stale:'已过期',startup_failure:'启动失败'})[run.conclusion];
- const kind = ['Server CI','Agent CI'].includes(run.name) ? 'CI' : singleLine(run.name);
+ const kind = serverRelease ? '测试环境发布' : ['Server CI','Agent CI'].includes(run.name) ? 'CI' : singleLine(run.name);
+ const revisionLabel = serverRelease ? (deployment.some(job=>job.conclusion === 'success') ? '**发布提交** ' : '**候选提交** ') : '**提交** ';
+ const changes = serverRelease ? {head_commit:commit?.sha === displaySha ? commit.commit : null} : verified;
  elements.push(
   {tag:'markdown',content:[
-   (serverRelease ? '**流程控制提交** ' : '**提交** ') + run.head_sha.slice(0,7) + (run.run_attempt > 1 ? ' · 第 ' + run.run_attempt + ' 次运行' : ''),
+   revisionLabel + (displaySha?.slice(0,7) ?? '未确认') + (run.run_attempt > 1 ? ' · 第 ' + run.run_attempt + ' 次运行' : ''),
    '**时间（北京时间）** ' + describeTime(verified),
    '**部署状态** ' + markdownLiteral(deploymentText),
   ].join('\n\n')},
-  {tag:'markdown',content:(serverRelease ? '**流程改动**\n\n' : '**本次变更重点**\n\n') + changeHighlights(pr,verified).map(point=>'- ' + markdownLiteral(point)).join('\n')},
+  {tag:'markdown',content:'**本次变更重点**\n\n' + changeHighlights(pr,changes).map(point=>'- ' + markdownLiteral(point)).join('\n')},
   {tag:'markdown',content:links.join(' · ')},
  );
  const card = {schema:'2.0',header:{template:passed?'green':run.conclusion==='cancelled'?'grey':'red',
   title:{tag:'plain_text',content:repositories[repository].label + ' · ' + kind + ' ' + status},
-  subtitle:{tag:'plain_text',content:'分支：' + singleLine(run.head_branch)}},body:{elements}};
+  subtitle:{tag:'plain_text',content:'分支：' + branchText}},body:{elements}};
  if (Buffer.byteLength(JSON.stringify({card})) > 11000) throw Error('NOTIFICATION_CARD_TOO_LARGE');
  return {repository,repositoryId:repositories[repository].id,runId:run.id,attempt:run.run_attempt,sha:run.head_sha,conclusion:run.conclusion,card};
 }
