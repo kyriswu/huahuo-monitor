@@ -13,7 +13,7 @@ async function readBounded(response) {
 export function githubReader(repository,token,fetcher=fetch) {
  if(!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repository)||!token)throw Error('NOTIFICATION_CONTEXT_INVALID');
  return async path=>{
-  if(!/^\/(?:actions\/runs\/[1-9]\d*\/attempts\/[1-9]\d*(?:\/jobs\?per_page=100)?|commits\/[a-f0-9]{40}(?:\/pulls\?per_page=100)?|actions\/jobs\/[1-9]\d*\/logs)$/.test(path)) {
+  if(!/^\/(?:actions\/runs\/[1-9]\d*(?:\/attempts\/[1-9]\d*(?:\/jobs\?per_page=100)?)?|actions\/workflows\/test-server-release\.yml|commits\/[a-f0-9]{40}(?:\/pulls\?per_page=100)?|git\/ref\/notes\/huahuo-test-source\/[a-f0-9]{40}|git\/commits\/[a-f0-9]{40}|actions\/jobs\/[1-9]\d*\/logs)$/.test(path)) {
    throw Error('NOTIFICATION_GITHUB_PATH_INVALID');
   }
   const logs=path.endsWith('/logs');

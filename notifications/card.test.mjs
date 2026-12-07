@@ -13,7 +13,7 @@ test('keeps rich CI context and renders untrusted changes literally',async()=>{
  const data=await prepareNotification(event,reader(event,{pr}));
  const serialized=JSON.stringify(data.card);
  assert.equal(data.runId,17);assert.equal(data.repositoryId,1415659399);
- assert.match(serialized,/花火 Server · CI 通过/);assert.match(serialized,/本次未执行部署/);
+ assert.match(serialized,/花火 Server · 代码检查 通过/);assert.match(serialized,/本次未执行部署/);
  assert.match(serialized,/2026-12-02 09:00:00/);assert.match(serialized,/2 分 3 秒/);
  assert.match(serialized,/useful detail/);assert.doesNotMatch(serialized,/<at|hidden|\]\(https:\/\/other/);
  assert.match(serialized,/pull\/1/);
@@ -21,7 +21,7 @@ test('keeps rich CI context and renders untrusted changes literally',async()=>{
 test('shows failed stage and job link for exact attempt',async()=>{
  const event=fixture('failure');
  const data=await prepareNotification(event,reader(event,{jobs:[{id:21,name:'Lint',conclusion:'failure',steps:[{name:'ESLint',conclusion:'failure'}]}]}));
- assert.match(JSON.stringify(data.card),/Lint \/ ESLint/);assert.match(JSON.stringify(data.card),/\/job\/21/);
+ assert.match(JSON.stringify(data.card),/代码规范检查 \/ 检查代码格式/);assert.match(JSON.stringify(data.card),/\/job\/21/);
 });
 test('includes cancelled runs but rejects foreign repository, unexpected workflow and changed provenance',async()=>{
  let event=fixture('cancelled');assert.equal((await prepareNotification(event,reader(event))).conclusion,'cancelled');
@@ -58,49 +58,48 @@ test('does not treat the existing production approval check as a deployment',asy
  const event=fixture();event.workflow_run.name='Main release readiness';event.workflow_run.path='.github/workflows/main-release-readiness.yml';
  const jobs=[{id:1,name:'Verify production approval gate (no deployment)',conclusion:'success'}];
  const data=await prepareNotification(event,reader(event,{jobs}));
- assert.match(JSON.stringify(data.card),/本次未执行部署/);
- assert.doesNotMatch(JSON.stringify(data.card),/no deployment/);
+ assert.equal(data,null);
 });
 
 test('includes the newly enabled Server ACK release workflow',async()=>{
  const event=fixture();Object.assign(event.workflow_run,{name:'Test server release',path:'.github/workflows/test-server-release.yml'});
  const data=await prepareNotification(event,reader(event,{jobs:[{id:1,name:'Deploy to test ACK',conclusion:'success'}]}));
- assert.match(JSON.stringify(data.card),/Deploy to test ACK：success/);
+ assert.match(JSON.stringify(data.card),/部署到测试 K8s 集群\*\* 成功/);
 });
 test('shows the source branch for an exact merged test CI commit',async()=>{
  const event=fixture();
  const pr=[{number:124,title:'login update',merged_at:'2026-12-07',merge_commit_sha:event.workflow_run.head_sha,
   base:{ref:'test',repo:{full_name:repo}},head:{ref:'codex/update_Login_code'}}];
  const data=await prepareNotification(event,reader(event,{pr}));
- assert.equal(data.card.header.subtitle.content,'分支：origin-test <- origin/codex/update_Login_code');
+ assert.equal(data.card.header.subtitle.content,'分支：origin/test <- origin/codex/update_Login_code');
 });
-test('labels direct test pushes local/test, but does not invent a source when PR lookup fails',async()=>{
+test('does not invent a local/test source when no provenance exists or PR lookup fails',async()=>{
  const event=fixture();
- assert.equal((await prepareNotification(event,reader(event))).card.header.subtitle.content,'分支：origin-test <- local/test');
+ assert.equal((await prepareNotification(event,reader(event))).card.header.subtitle.content,'分支：origin/test <- 来源未记录');
  const fallback=reader(event);
  const data=await prepareNotification(event,async path=>{if(path.startsWith('/commits/'))throw Error('offline');return fallback(path);});
- assert.equal(data.card.header.subtitle.content,'分支：origin-test <- 来源未确认');
+ assert.equal(data.card.header.subtitle.content,'分支：origin/test <- 来源未确认');
 });
 test('keeps the local source branch when a local merge is pushed to origin test',async()=>{
  const event=fixture();
  const commit={sha:event.workflow_run.head_sha,parents:[{sha:'b'.repeat(40)},{sha:'c'.repeat(40)}],
   commit:{message:"Merge branch 'codex/update_Login_code' into test"}};
  const data=await prepareNotification(event,reader(event,{commit}));
- assert.equal(data.card.header.subtitle.content,'分支：origin-test <- local/codex/update_Login_code');
+ assert.equal(data.card.header.subtitle.content,'分支：origin/test <- local/codex/update_Login_code');
 });
 test('keeps the remote endpoint for a locally pushed remote-tracking merge',async()=>{
  const event=fixture();
  const commit={sha:event.workflow_run.head_sha,parents:[{sha:'b'.repeat(40)},{sha:'c'.repeat(40)}],
   commit:{message:"Merge remote-tracking branch 'origin/codex/update_Login_code' into test"}};
  const data=await prepareNotification(event,reader(event,{commit}));
- assert.equal(data.card.header.subtitle.content,'分支：origin-test <- origin/codex/update_Login_code');
+ assert.equal(data.card.header.subtitle.content,'分支：origin/test <- origin/codex/update_Login_code');
 });
 test('does not treat an ordinary commit message as a merge source',async()=>{
  const event=fixture();
  const commit={sha:event.workflow_run.head_sha,parents:[{sha:'b'.repeat(40)}],
   commit:{message:"Merge branch 'codex/update_Login_code' into test"}};
  const data=await prepareNotification(event,reader(event,{commit}));
- assert.equal(data.card.header.subtitle.content,'分支：origin-test <- local/test');
+ assert.equal(data.card.header.subtitle.content,'分支：origin/test <- 来源未记录');
 });
 function releaseFixture() {
  const event=fixture('failure');
@@ -126,18 +125,18 @@ test('uses the release attempt candidate SHA and its PR rather than current test
  const {event,target,read}=releaseFixture();
  const data=await prepareNotification(event,read);
  const card=JSON.stringify(data.card);
- assert.equal(data.card.header.subtitle.content,'分支：origin-test <- origin/codex/update_Login_code');
- assert.match(card,/测试环境发布 失败/);assert.match(card,/候选提交\*\* bbbbbbb/);
- assert.match(card,/actual business change/);assert.match(card,/pull\/124/);assert.match(card,/数据库预检失败/);
+ assert.equal(data.card.header.subtitle.content,'分支：origin/test <- origin/codex/update_Login_code');
+ assert.match(card,/测试环境更新 失败/);assert.match(card,/候选提交\*\* bbbbbbb/);
+ assert.match(card,/actual business change/);assert.match(card,/pull\/124/);assert.match(card,/数据库更新前检查失败/);
  assert.doesNotMatch(card,/main|aaaaaaa|流程控制|流程改动|查看流程 PR/);
  // Sender identity remains tied to the verified workflow run, not to display metadata.
  assert.equal(data.sha,event.workflow_run.head_sha);assert.equal(data.runId,17);
  assert.equal(target.length,40);
 });
-test('uses local/test and the actual commit message for a direct-push release',async()=>{
+test('uses actual commit changes without inventing historical direct-push provenance',async()=>{
  const {event,target,read}=releaseFixture();
  const data=await prepareNotification(event,async path=>path===`/commits/${target}/pulls?per_page=100`?[]:read(path));
- assert.equal(data.card.header.subtitle.content,'分支：origin-test <- local/test');
+ assert.equal(data.card.header.subtitle.content,'分支：origin/test <- 来源未记录');
  assert.match(JSON.stringify(data.card),/actual business change/);
 });
 test('does not substitute the control SHA when candidate logs are missing, mismatched or ambiguous',async()=>{
@@ -146,7 +145,7 @@ test('does not substitute the control SHA when candidate logs are missing, misma
   '2026-12-07T10:50:08Z '+JSON.stringify(record)+'\n2026-12-07T10:50:09Z '+JSON.stringify({...record,targetSha:'c'.repeat(40)})]) {
   const data=await prepareNotification(event,async path=>{if(path.endsWith('/logs')){if(logs===null)throw Error('offline');return logs;}return read(path);});
   const card=JSON.stringify(data.card);
-  assert.equal(data.card.header.subtitle.content,'分支：origin-test <- 来源未确认');
+  assert.equal(data.card.header.subtitle.content,'分支：origin/test <- 来源未确认');
   assert.match(card,/候选提交\*\* 未确认/);assert.doesNotMatch(card,/main|aaaaaaa|local\/test/);
  }
 });
@@ -155,4 +154,81 @@ test('never reads candidate logs from another run or an unrelated job',async()=>
  jobs[0].run_id=999;
  const data=await prepareNotification(event,read);
  assert.match(JSON.stringify(data.card),/候选提交\*\* 未确认/);
+});
+test('successful push CI defers to its active terminal workflow, while failed CI notifies immediately',async()=>{
+ for(const branch of ['test']) {
+  const event=fixture();event.workflow_run.head_branch=branch;
+  const base=reader(event);
+  const read=async path=>path.startsWith('/actions/workflows/')?{state:'active'}:base(path);
+  assert.equal(await prepareNotification(event,read),null);
+  event.workflow_run.conclusion='failure';
+  assert.match(JSON.stringify((await prepareNotification(event,read)).card),/代码检查 失败/);
+ }
+});
+test('disabled terminal workflows do not hide successful CI results',async()=>{
+ const event=fixture();const base=reader(event);
+ const data=await prepareNotification(event,async path=>path.startsWith('/actions/workflows/')?{state:'disabled_manually'}:base(path));
+ assert.match(JSON.stringify(data.card),/代码检查 通过/);
+});
+test('standalone main summaries do not impersonate a business-branch release',async()=>{
+ for(const conclusion of ['success','failure']) {
+  for(const name of ['Server CI','Main release readiness']) {
+   const event=fixture(conclusion);
+   Object.assign(event.workflow_run,{name,path:name==='Server CI'?'.github/workflows/release-smoke-check.yml':'.github/workflows/main-release-readiness.yml',head_branch:'main'});
+   assert.equal(await prepareNotification(event,reader(event)),null);
+  }
+ }
+});
+test('a source record supplies the exact fast-forward branch, never a local/test guess',async()=>{
+ const {event,read,target}=releaseFixture();
+ const object='d'.repeat(40);
+ const record={version:1,repository:repo,targetRef:'refs/heads/test',targetSha:target,source:'local/codex/fast-forward-source'};
+ const data=await prepareNotification(event,async path=>{
+  if(path===`/commits/${target}/pulls?per_page=100`)return [];
+  if(path===`/git/ref/notes/huahuo-test-source/${target}`)return {ref:`refs/notes/huahuo-test-source/${target}`,object:{type:'commit',sha:object}};
+  if(path===`/git/commits/${object}`)return {sha:object,message:'HUAHUO_TEST_SOURCE_V1\n'+JSON.stringify(record)};
+  return read(path);
+ });
+ assert.equal(data.card.header.subtitle.content,'分支：origin/test <- local/codex/fast-forward-source');
+});
+test('an early eligibility failure retains the exact triggering test commit and CI result',async()=>{
+ const {event,target,read,jobs}=releaseFixture();
+ event.workflow_run.display_title=`测试环境更新 · ${target} · CI 41`;
+ jobs[0].conclusion='failure';jobs[1].conclusion='skipped';
+ const data=await prepareNotification(event,async path=>{
+  if(path==='/actions/runs/41')return {id:41,name:'Server CI',head_branch:'test',event:'push',status:'completed',conclusion:'success',head_sha:target,repository:{full_name:repo}};
+  if(path.endsWith('/logs'))return '2026-12-07T11:00:00Z {"status":"failed","code":"TEST_RELEASE_MERGED_PR_REQUIRED"}';
+  return read(path);
+ });
+ const card=JSON.stringify(data.card);
+ assert.match(card,/候选提交\*\* bbbbbbb/);
+ assert.match(card,/代码检查\*\* 通过/);assert.match(card,/发布前检查\*\* 失败/);
+ assert.match(card,/部署到测试 K8s 集群\*\* 未执行/);
+ assert.doesNotMatch(card,/aaaaaaa|分支：main/);
+});
+test('failed CI is not followed by a misleading successful skipped-release notification',async()=>{
+ const {event,target,read,jobs}=releaseFixture();
+ event.workflow_run.conclusion='success';event.workflow_run.display_title=`测试环境更新 · ${target} · CI 41`;
+ jobs.forEach(job=>job.conclusion='skipped');
+ const result=await prepareNotification(event,async path=>path==='/actions/runs/41'
+  ?{id:41,name:'Server CI',head_branch:'test',event:'push',status:'completed',conclusion:'failure',head_sha:target,repository:{full_name:repo}}:read(path));
+ assert.equal(result,null);
+});
+test('a release timeout is a terminal failure, never a success or an indefinite wait',async()=>{
+ const {event,read,jobs}=releaseFixture();event.workflow_run.conclusion='timed_out';jobs[1].conclusion='timed_out';
+ const data=await prepareNotification(event,read);
+ assert.match(data.card.header.title.content,/超时/);
+ assert.match(JSON.stringify(data.card),/部署到测试 K8s 集群\*\* 超时/);
+});
+
+test('a recorded direct test commit is accurately shown as local/test',async()=>{
+ const {event,read,target}=releaseFixture();const object='e'.repeat(40);
+ const record={version:1,repository:repo,targetRef:'refs/heads/test',targetSha:target,source:'local/test'};
+ const data=await prepareNotification(event,async path=>{
+  if(path===`/commits/${target}/pulls?per_page=100`)return [];
+  if(path===`/git/ref/notes/huahuo-test-source/${target}`)return {ref:`refs/notes/huahuo-test-source/${target}`,object:{type:'commit',sha:object}};
+  if(path===`/git/commits/${object}`)return {sha:object,message:'HUAHUO_TEST_SOURCE_V1\n'+JSON.stringify(record)};
+  return read(path);
+ });
+ assert.equal(data.card.header.subtitle.content,'分支：origin/test <- local/test');
 });
