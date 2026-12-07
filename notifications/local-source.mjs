@@ -95,8 +95,18 @@ if(import.meta.url===pathToFileURL(process.argv[1]??'').href) {
   if(process.argv[2]==='--install') {
    console.log('来源记录已启用：'+await installSourceHook(process.argv[3]??process.cwd()));
   } else if(process.argv[2]==='--hook') {
-   const config=JSON.parse(await readFile(join(dirname(fileURLToPath(import.meta.url)),'huahuo-test-source.json'),'utf8'));
-   recordPushSources(process.cwd(),readFileSync(0,'utf8'),process.argv[3],config.remoteUrl);
+   const input=readFileSync(0,'utf8');
+   const testPush=input.split('\n').some(line=>{const row=line.split(' ');return row[2]==='refs/heads/test'&&row[1]!=='0'.repeat(40);});
+   if(testPush) {
+    // Git does not pass --dry-run to pre-push hooks. Inspect only our direct Git
+    // parent's flags; never interpret or execute text from its command line.
+    const command=execFileSync('ps',['-p',String(process.ppid),'-o','args='],{encoding:'utf8',timeout:5000,maxBuffer:65536,stdio:['ignore','pipe','pipe']});
+    const dryRun=/(?:^|\s)--dry-run(?:\s|$)|(?:^|\s)-(?!-)[A-Za-z]*n[A-Za-z]*(?:\s|$)/u.test(command);
+    if(!dryRun) {
+     const config=JSON.parse(await readFile(join(dirname(fileURLToPath(import.meta.url)),'huahuo-test-source.json'),'utf8'));
+     recordPushSources(process.cwd(),input,process.argv[3],config.remoteUrl);
+    }
+   }
   } else throw Error('SOURCE_COMMAND_INVALID');
  } catch {
   console.error('未能保存本次更新的来源，已停止推送 test。请检查本地分支记录、网络或现有 Git hook。');
