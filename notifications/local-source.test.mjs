@@ -54,3 +54,14 @@ test('source records must match the exact target SHA and repository',()=>{
   assert.equal(parseSourceMessage('HUAHUO_TEST_SOURCE_V1\n'+JSON.stringify({...record,...patch}),sha),null);
  }
 });
+test('a dry-run does not publish source notes or change the remote test branch',async t=>{
+ const {repo,remote,run,git}=await fixture(t);const before=run('rev-parse','HEAD');
+ await installSourceHook(repo);
+ await writeFile(join(repo,'fixture.txt'),'dry run');run('commit','-am','dry-run fixture');
+ const sha=run('rev-parse','HEAD');
+ for(const option of ['--dry-run','-n']) {
+  run('push',option,'origin','test');
+  assert.equal(git('--git-dir',remote,'rev-parse','refs/heads/test'),before);
+  assert.equal(git('--git-dir',remote,'for-each-ref','--format=%(refname)',sourceRef(sha)),'');
+ }
+});
