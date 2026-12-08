@@ -232,3 +232,51 @@ test('a recorded direct test commit is accurately shown as local/test',async()=>
  });
  assert.equal(data.card.header.subtitle.content,'分支：origin/test <- local/test');
 });
+
+function pullRequestFixture(base='test', head='fix/h5-common-release-gate') {
+ const event=fixture();
+ const pr={number:142,title:'branch direction',merged_at:null,
+  base:{ref:base,repo:{id:1415659399,full_name:repo}},
+  head:{ref:head,sha:event.workflow_run.head_sha,repo:{id:1415659399,full_name:repo}}};
+ Object.assign(event.workflow_run,{event:'pull_request',head_branch:head,pull_requests:[structuredClone(pr)]});
+ return {event,pr};
+}
+for(const [base,head] of [['test','fix/h5-common-release-gate'],['main','refactor/unify-h5-release']]) {
+ test(`PR CI shows its actual ${base} target before the source branch`,async()=>{
+  const {event,pr}=pullRequestFixture(base,head);
+  const data=await prepareNotification(event,reader(event,{pr:[pr]}));
+  assert.equal(data.card.header.subtitle.content,`分支：origin/${base} <- origin/${head}`);
+  assert.match(JSON.stringify(data.card),/pull\/142/);
+ });
+}
+test('keeps the run PR association when the PR head advances beyond the completed CI commit',async()=>{
+ const {event,pr}=pullRequestFixture();
+ pr.head.sha='b'.repeat(40);event.workflow_run.pull_requests[0].head.sha=pr.head.sha;
+ const data=await prepareNotification(event,reader(event,{pr:[pr]}));
+ assert.equal(data.card.header.subtitle.content,'分支：origin/test <- origin/fix/h5-common-release-gate');
+});
+test('uses a unique exact commit PR when run PR metadata is absent',async()=>{
+ const {event,pr}=pullRequestFixture('main');event.workflow_run.pull_requests=[];
+ const data=await prepareNotification(event,reader(event,{pr:[pr]}));
+ assert.equal(data.card.header.subtitle.content,'分支：origin/main <- origin/fix/h5-common-release-gate');
+});
+test('does not guess test or main when the PR target cannot be confirmed',async()=>{
+ const {event,pr}=pullRequestFixture();event.workflow_run.pull_requests=[];
+ for(const prs of [[],[pr,{...pr,number:143,base:{...pr.base,ref:'main'}}]]) {
+  const data=await prepareNotification(event,reader(event,{pr:prs}));
+  assert.equal(data.card.header.subtitle.content,'分支：目标未确认 <- origin/fix/h5-common-release-gate');
+ }
+});
+test('does not hide a PR from main into test as a standalone main push',async()=>{
+ const {event,pr}=pullRequestFixture('test','main');
+ const data=await prepareNotification(event,reader(event,{pr:[pr]}));
+ assert.equal(data.card.header.subtitle.content,'分支：origin/test <- origin/main');
+});
+test('uses the actual merged main PR direction for workflows that notify main pushes',async()=>{
+ const event=fixture();event.repository={full_name:'kyriswu/huahuo-agent',id:1427064230,default_branch:'main'};
+ Object.assign(event.workflow_run,{repository:event.repository,name:'Agent CI',path:'.github/workflows/agent-ci.yml',head_branch:'main'});
+ const pr={number:12,title:'release',merged_at:'2026-12-08',merge_commit_sha:event.workflow_run.head_sha,
+  base:{ref:'main',repo:{full_name:event.repository.full_name}},head:{ref:'fix/agent-update'}};
+ const data=await prepareNotification(event,reader(event,{pr:[pr]}));
+ assert.equal(data.card.header.subtitle.content,'分支：origin/main <- origin/fix/agent-update');
+});

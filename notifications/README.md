@@ -6,7 +6,7 @@
 
 Server 的通知以业务分支更新为单位：test 的成功 push CI 不先发一张“通过”卡片，由最终 `Test server release` 汇总“代码检查 → 发布前检查 → 部署到测试 K8s 集群”。CI 失败/超时立即通知；其后全跳过的发布流程不再补发成功通知。未启用发布 workflow 时保留 CI 结果。与本次业务更新无关的 main CI/准备摘要保留在 Actions，不单独推群。没有增加任何跨 workflow 的等待或部署依赖，终态失败、取消和超时均明确展示。
 
-分支统一为 `origin/test <- 来源端/来源分支`。合并 PR 优先显示 `origin/来源分支`；本地普通 merge 使用合并记录，本地快进 merge 使用推送时捕获的 reflog 来源记录。实际业务 SHA 不变，不新增业务合并提交。未记录的历史来源不冒充 local/test。候选 SHA 优先读取同一发布 attempt 的核验记录，早期核验失败时使用固定 run-name 中的原始 test SHA/CI ID；始终避免读取当前 test HEAD 代替历史候选。
+PR 检查和已合并 PR 的通知统一显示 `origin/目标分支 <- origin/来源分支`，目标取该次检查的真实 PR 元数据，分别保留 test、main 等实际分支，不默认猜成 test。优先读取 GitHub 已核验 run 关联的 PR，后续新提交不会使旧检查丢失合并方向；缺少运行关联时，用准确运行 SHA 的关联 PR 列表匹配来源分支，只接受唯一结果，无法确认就明确显示“目标未确认”。test 更新的本地合并来源继续显示 `origin/test <- 来源端/来源分支`；本地普通 merge 使用合并记录，本地快进 merge 使用推送时捕获的 reflog 来源记录。实际业务 SHA 不变，不新增业务合并提交。未记录的历史来源不冒充 local/test。候选 SHA 优先读取同一发布 attempt 的核验记录，早期核验失败时使用固定 run-name 中的原始 test SHA/CI ID；始终避免读取当前 test HEAD 代替历史候选。
 
 本地捕获安装一次，作用于该 Git 仓库及其全部 worktree：
 

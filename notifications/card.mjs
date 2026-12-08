@@ -128,6 +128,16 @@ async function testBranchSource(pr, prs, commit, sha, read) {
  return '来源未记录';
 }
 
+function pullRequestSource(run, prs, repository) {
+ const matches = list => Array.isArray(list) ? list.filter(pr=>isPositiveId(pr?.number)
+  && singleLine(pr.base?.ref) && pr.head?.ref === run.head_branch
+  && (pr.base.repo?.full_name === repository || pr.base.repo?.id === repositories[repository].id)) : [];
+ // GitHub keeps the run linked to its PR even when that PR receives newer commits.
+ const associated = matches(run.pull_requests);
+ const candidates = associated.length ? associated : matches(prs);
+ return candidates.length === 1 ? candidates[0] : null;
+}
+
 export async function prepareNotification(event, read) {
  const logs=new Map();
  const readEvidence=path=>{
@@ -145,8 +155,9 @@ export async function prepareNotification(event, read) {
   if (verified[key] !== run[key]) throw Error('NOTIFICATION_EVENT_MISMATCH');
  }
  const server=repository==='kyriswu/huahuo-server';
+ const pullRequestRun=['pull_request','pull_request_target'].includes(verified.event);
  // Standalone control-branch summaries do not describe a test environment update.
- if(server&&(run.name==='Main release readiness'||(run.name==='Server CI'&&run.head_branch==='main')))return null;
+ if(server&&(run.name==='Main release readiness'||(run.name==='Server CI'&&run.head_branch==='main'&&!pullRequestRun)))return null;
  if(server&&run.name==='Server CI'&&run.head_branch==='test'&&run.event==='push'&&run.conclusion==='success') {
   const downstream=await read('/actions/workflows/test-server-release.yml').catch(()=>null);
   if(downstream?.state==='active')return null;
@@ -173,10 +184,16 @@ export async function prepareNotification(event, read) {
   read('/commits/' + displaySha + '/pulls?per_page=100').catch(()=>null),
   testUpdate ? read('/commits/' + displaySha).catch(()=>null) : null,
  ]) : [null,null];
- const pr = Array.isArray(prs) ? prs.find(pr=>isPositiveId(pr?.number) && pr.merged_at
-  && pr.base?.ref === displayBranch && pr.base.repo?.full_name === repository && pr.merge_commit_sha === displaySha) : null;
+ const requestPr = pullRequestRun ? pullRequestSource(verified,prs,repository) : null;
+ const pr = Array.isArray(prs) ? prs.find(pr=>isPositiveId(pr?.number) && pr.base?.repo?.full_name === repository
+  && (pullRequestRun ? pr.number === requestPr?.number
+   : pr.merged_at && pr.base.ref === displayBranch && pr.merge_commit_sha === displaySha)) ?? requestPr : requestPr;
+ const branchPr = pullRequestRun ? requestPr : pr;
  let branchText = displayBranch;
- if (testUpdate) branchText = 'origin/test <- ' + await testBranchSource(pr,prs,commit,displaySha,read);
+ if (singleLine(branchPr?.base?.ref) && singleLine(branchPr?.head?.ref)) {
+  branchText = 'origin/' + singleLine(branchPr.base.ref) + ' <- origin/' + singleLine(branchPr.head.ref);
+ } else if (pullRequestRun) branchText = '目标未确认 <- origin/' + displayBranch;
+ else if (testUpdate) branchText = 'origin/test <- ' + await testBranchSource(pr,prs,commit,displaySha,read);
  const failedJob = jobs.find(job=>isPositiveId(job?.id) && failureReasons.has(job.conclusion)
   && !['Server CI','Release impact report'].includes(job.name))
   ?? jobs.find(job=>isPositiveId(job?.id) && failureReasons.has(job.conclusion));
