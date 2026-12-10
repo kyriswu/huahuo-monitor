@@ -21,22 +21,23 @@ test('keeps CI evidence and links without deployment or change-summary text',asy
  const data=await prepareNotification(event,reader(event,{pr}));
  const serialized=JSON.stringify(data.card);
  assert.equal(data.runId,17);assert.equal(data.repositoryId,1415659399);
- assert.match(serialized,/花火 Server · 检查通过/);assert.doesNotMatch(serialized,/部署状态|本次变更重点/);
+ assert.match(serialized,/花火服务端 · 检查通过/);assert.doesNotMatch(serialized,/部署状态|本次变更重点/);
  assert.match(serialized,/2 分 3 秒/);
  assert.doesNotMatch(serialized,/<at|useful detail|hidden|\]\(https:\/\/other/);
  assert.match(serialized,/\[Actions\]\(/);
  assert.match(serialized,/\[PR #1\]\(https:\/\/github\.com\/kyriswu\/huahuo-server\/pull\/1\)/);
 });
-test('uses the checked commit author, with a shared title and no visible commit suffix',async()=>{
+test('uses the checked commit author and shows the short Server SHA',async()=>{
  const event=fixture();
  event.workflow_run.actor={login:'retry-operator'};
  const commit={sha:event.workflow_run.head_sha,author:{login:'original-author'},
   committer:{login:'merge-operator'},commit:{author:{name:'Display name',email:'hidden@example.test'}}};
  const data=await prepareNotification(event,reader(event,{commit}));
  const card=JSON.stringify(data.card);
- assert.equal(data.card.header.title.content,'花火 Server · 检查通过');
+ assert.equal(data.card.header.title.content,'花火服务端 · 检查通过');
  assert.equal(fieldValue(data,'提交人'),'original-author');
- assert.doesNotMatch(card,/aaaaaaa|部署状态|retry-operator|merge-operator|hidden@example.test/);
+ assert.equal(fieldValue(data,'提交'),'aaaaaaa');
+ assert.doesNotMatch(card,/部署状态|retry-operator|merge-operator|hidden@example.test/);
  assert.equal(data.sha,event.workflow_run.head_sha);
 });
 
@@ -208,7 +209,7 @@ test('Server push CI notifies directly for passed and failed checks',async()=>{
    paths.push(path);
    return path.startsWith('/actions/workflows/') ? {state:'active'} : base(path);
   });
-  assert.equal(data?.card.header.title.content,'花火 Server · 检查'+label);
+  assert.equal(data?.card.header.title.content,'花火服务端 · 检查'+label);
   assert.ok(paths.every(path=>!path.startsWith('/actions/workflows/')));
  }
 });
@@ -284,4 +285,75 @@ test('uses the actual merged main PR direction for workflows that notify main pu
   base:{ref:'main',repo:{full_name:event.repository.full_name}},head:{ref:'fix/agent-update'}};
  const data=await prepareNotification(event,reader(event,{pr:[pr]}));
  assert.equal(fieldValue(data,'分支'),'origin/main <- origin/fix/agent-update');
+});
+
+function releaseFixture(conclusion = 'success') {
+ const event = fixture(conclusion);
+ Object.assign(event.workflow_run, {
+  name: '发布到测试环境', path: '.github/workflows/test-server-release.yml',
+  event: 'workflow_dispatch', head_branch: 'main', head_repository: event.repository,
+ });
+ return event;
+}
+
+test('reports each verified test release phase with its candidate and run link', async () => {
+ const event = releaseFixture();
+ const sha = 'b'.repeat(40);
+ for (const [step, title, template] of [
+  ['等待维护窗口', '检查通过，等待维护窗口', 'orange'],
+  ['等待人工验收', '已部署到 K8s，等待人工验收', 'orange'],
+  ['验收通过，发布成功', '验收通过，发布成功', 'green'],
+  ['发布成功', '发布成功', 'green'],
+ ]) {
+  const jobs = [{id: 1, conclusion: 'success', steps: [{name: step + ' · ' + sha, conclusion: 'success'}]}];
+  const data = await prepareNotification(event, reader(event, {jobs}));
+  assert.equal(data.card.header.title.content, '花火服务端 · 测试环境 · ' + title);
+  assert.equal(data.card.header.template, template);
+  assert.match(JSON.stringify(data.card), /提交 bbbbbbb/);
+  assert.match(JSON.stringify(data.card), /runs\/17\/attempts\/2/);
+ }
+});
+
+test('never reports a release as successful from skipped, conflicting or unavailable evidence', async () => {
+ const event = releaseFixture();
+ const sha = 'b'.repeat(40);
+ const pending = {name: '等待人工验收 · ' + sha, conclusion: 'success'};
+ const done = {name: '发布成功 · ' + sha, conclusion: 'success'};
+ for (const jobs of [
+  [],
+  [{id: 1, conclusion: 'success', steps: [{...done, conclusion: 'skipped'}]}],
+  [{id: 1, conclusion: 'success', steps: [pending, done]}],
+ ]) {
+  const data = await prepareNotification(event, reader(event, {jobs}));
+  assert.match(data.card.header.title.content, /发布结果待核对$/);
+ }
+ const skipped = [{name: '核对测试发布条件', conclusion: 'success'}, {conclusion: 'skipped'}];
+ assert.equal(await prepareNotification(event, reader(event, {jobs: skipped})), null);
+ event.workflow_run.conclusion = 'failure';
+ const data = await prepareNotification(event, reader(event, {jobs: [
+  {id: 1, conclusion: 'success', steps: [done]},
+  {id: 2, name: '部署到测试 K8s 集群', conclusion: 'failure'},
+ ]}));
+ assert.match(data.card.header.title.content, /发布失败$/);
+ assert.match(JSON.stringify(data.card), /\/job\/2/);
+});
+
+test('accepts only the named release workflow run from main of the same repository', async () => {
+ for (const patch of [
+  {head_branch: 'test'}, {head_repository: {id: 100}}, {event: 'pull_request'},
+  {path: '.github/workflows/unrelated.yml'}, {name: 'Test server release'},
+ ]) {
+  const event = releaseFixture();
+  Object.assign(event.workflow_run, patch);
+  await assert.rejects(() => prepareNotification(event, reader(event)), /NOTIFICATION_EVENT_INVALID/);
+ }
+});
+
+test('labels post-deployment API verification as a check', async () => {
+ const event = fixture();
+ Object.assign(event.workflow_run, {
+  name: '验证部署后的 API', path: '.github/workflows/release-smoke.yml',
+ });
+ const data = await prepareNotification(event, reader(event));
+ assert.match(data.card.header.title.content, /部署后 API 验证通过$/);
 });
