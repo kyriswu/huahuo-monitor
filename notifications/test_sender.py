@@ -5,6 +5,7 @@ import pathlib
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import MagicMock, patch
 
 ROOT = pathlib.Path(__file__).parent
 spec = importlib.util.spec_from_file_location('sender', ROOT / 'sender.py')
@@ -79,6 +80,27 @@ class SenderTests(unittest.TestCase):
                     good.replace('192.168.251.97:8080', 'other:8080')):
             with self.assertRaises(ValueError):
                 sender.validate_endpoint(url)
+
+    def test_progress_uses_the_same_key_and_requires_an_application_message_id(self):
+        data = payload(progress={'sequence': 27, 'percent': 33, 'final': False})
+        data['conclusion'] = 'in_progress'
+        data['card']['config'] = {'update_multi': True}
+        encoded = base64.urlsafe_b64encode(json.dumps(data).encode()).decode().rstrip('=')
+        self.assertEqual(sender.decode_payload(encoded), data)
+        endpoint = 'http://192.168.251.97:8080/hooks/v1/github-actions/' + 'k' * 43 + '/elon/messages'
+        response = MagicMock(status=200)
+        response.read.return_value = b'{"deliveryId":"om_ci_card"}'
+        with patch.object(sender.urllib.request, 'build_opener') as opener:
+            opener.return_value.open.return_value.__enter__.return_value = response
+            result = sender.send(data['card'], sender.receipt_key(data), endpoint, data['progress'])
+            request = opener.return_value.open.call_args.args[0]
+            self.assertEqual(request.get_method(), 'PUT')
+            self.assertEqual(request.full_url, endpoint + '/progress')
+            self.assertEqual(json.loads(request.data)['percent'], 33)
+            self.assertEqual(result['deliveryId'], 'om_ci_card')
+            response.read.return_value = b'{"deliveryId":"wh_not_a_message"}'
+            with self.assertRaisesRegex(ValueError, 'UNCONFIRMED'):
+                sender.send(data['card'], sender.receipt_key(data), endpoint, data['progress'])
 
 
 if __name__ == '__main__':
