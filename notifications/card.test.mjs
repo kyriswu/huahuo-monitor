@@ -364,6 +364,7 @@ test('reports each verified test release phase with its candidate and run link',
  const sha = 'b'.repeat(40);
  for (const [step, title, template] of [
   ['等待维护窗口', '检查通过，等待维护窗口', 'orange'],
+  ['等待发布前置条件', '检查通过，等待发布前置条件', 'orange'],
   ['等待人工验收', '已部署到 K8s，等待人工验收', 'orange'],
   ['验收通过，发布成功', '验收通过，发布成功', 'green'],
   ['发布成功', '发布成功', 'green'],
@@ -372,6 +373,10 @@ test('reports each verified test release phase with its candidate and run link',
   const data = await prepareNotification(event, reader(event, {jobs}));
   assert.equal(data.card.header.title.content, '花火服务端 · ' + (template === 'green' ? '部署成功' : title));
   assert.equal(data.card.header.template, template);
+  if (step === '等待发布前置条件') {
+   assert.match(fieldValue(data, '下一步'), /前置条件/);
+   assert.doesNotMatch(JSON.stringify(data.card), /部署成功|部署完成时间/);
+  }
   assert.equal(data.card.header.subtitle.content, '环境：测试环境');
   assert.deepEqual(data.card.header.text_tag_list.map(tag=>tag.text.content), ['huahuo-server','test']);
   assert.doesNotMatch(JSON.stringify(data.card), /提交 bbbbbbb/);
