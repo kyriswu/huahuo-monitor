@@ -3,7 +3,7 @@ import {cardField, describeDuration, metadataColumn, notificationHeader} from '.
 import {testCiRunId} from './github.mjs';
 import {describeServerServices} from './server-services.mjs';
 
-const phase = /^(等待维护窗口|等待人工验收|验收通过，发布成功|发布成功) · ([a-f0-9]{40})$/u;
+const phase = /^(等待维护窗口|等待发布前置条件|等待人工验收|验收通过，发布成功|发布成功) · ([a-f0-9]{40})$/u;
 const candidate = /^发布候选 · ([a-f0-9]{40})$/u;
 const receipt = /^部署回执 · ([1-9][0-9]{9}):([1-9][0-9]{9}):([a-z0-9,-]+)$/u;
 const failure = new Set(['failure', 'timed_out', 'startup_failure']);
@@ -80,13 +80,16 @@ export async function serverReleaseCard(run, repository, label, read) {
     sha = releaseSha;
     title = {
       '等待维护窗口': '检查通过，等待维护窗口',
+      '等待发布前置条件': '检查通过，等待发布前置条件',
       '等待人工验收': '已部署到 K8s，等待人工验收',
       '验收通过，发布成功': '部署成功',
       '发布成功': '部署成功',
     }[status];
     const published = status.endsWith('发布成功');
     template = published ? 'green' : 'orange';
-    if (status !== '等待维护窗口') {
+    if (status === '等待发布前置条件') {
+      elements.push(...cardField('下一步', '请在部署记录中查看待确认的兼容性或待完成的前置条件。'));
+    } else if (status !== '等待维护窗口') {
       const deployment = readDeployment(steps);
       elements.push(...deploymentTiming(deployment));
       if (published && deployment) elements.push(...cardField('影响服务',deployment.services));
