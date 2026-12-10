@@ -85,6 +85,15 @@ function pullRequestSource(run, prs, repository) {
  return candidates.length === 1 ? candidates[0] : null;
 }
 
+function commitAuthor(commit, run) {
+ const exactCommit = commit?.sha === run.head_sha ? commit : null;
+ const login = singleLine(exactCommit?.author?.login);
+ if (login) return login;
+ const verifiedHead = run.head_commit?.id === run.head_sha ? run.head_commit : null;
+ const names = [exactCommit?.commit?.author?.name, verifiedHead?.author?.name].map(singleLine);
+ return names.find(name => name && !name.includes('@')) ?? '未确认';
+}
+
 export async function prepareNotification(event, read) {
  const repository = event.repository?.full_name;
  const run = event.workflow_run;
@@ -117,7 +126,7 @@ export async function prepareNotification(event, read) {
  const testUpdate = displayBranch === 'test' && run.event === 'push';
  const [prs, commit] = await Promise.all([
   read('/commits/' + run.head_sha + '/pulls?per_page=100').catch(()=>null),
-  testUpdate ? read('/commits/' + run.head_sha).catch(()=>null) : null,
+  read('/commits/' + run.head_sha).catch(()=>null),
  ]);
  const requestPr = pullRequestRun ? pullRequestSource(verified,prs,repository) : null;
  const pr = Array.isArray(prs) ? prs.find(pr=>isPositiveId(pr?.number) && pr.base?.repo?.full_name === repository
@@ -142,10 +151,10 @@ export async function prepareNotification(event, read) {
  if (pr) links.push('[查看代码变更 #' + pr.number + '](' + github + '/pull/' + pr.number + ')');
 
  const duration = check ? describeDuration(check.started_at,check.completed_at) : describeDuration(verified.run_started_at,verified.updated_at);
- const summary = ['**提交** ' + run.head_sha.slice(0,7)];
- if (duration) summary.push('**耗时** ' + duration);
+ const summary = ['提交人 ' + commitAuthor(commit,verified)];
+ if (duration) summary.push('耗时 ' + duration);
  if (run.run_attempt > 1) summary.push('第 ' + run.run_attempt + ' 次运行');
- const elements = [{tag:'markdown',content:summary.join(' · ')}];
+ const elements = [{tag:'div',text:{tag:'plain_text',content:summary.join(' · ')}}];
  if (check) elements.push({tag:'div',text:{tag:'plain_text',content:displayText(check.name)}});
  if (failedJob) {
   const step = Array.isArray(failedJob.steps) ? failedJob.steps.find(step=>failures.has(step?.conclusion)) : null;
@@ -155,9 +164,8 @@ export async function prepareNotification(event, read) {
  elements.push({tag:'markdown',content:links.join(' · ')});
 
  const status = passed ? '通过' : displayResult(conclusion);
- const kind = check ? '检查' : '代码检查';
  const card = {schema:'2.0',header:{template:passed?'green':conclusion==='cancelled'?'grey':'red',
-  title:{tag:'plain_text',content:config.label + ' · ' + kind + ' ' + status},
+  title:{tag:'plain_text',content:config.label + ' · 检查' + status},
   subtitle:{tag:'plain_text',content:'分支：' + branchText}},body:{elements}};
  if (Buffer.byteLength(JSON.stringify({card})) > 11000) throw Error('NOTIFICATION_CARD_TOO_LARGE');
  return {repository,repositoryId:config.id,runId:run.id,attempt:run.run_attempt,sha:run.head_sha,conclusion:run.conclusion,card};

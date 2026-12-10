@@ -13,11 +13,37 @@ test('keeps CI evidence and links without deployment or change-summary text',asy
  const data=await prepareNotification(event,reader(event,{pr}));
  const serialized=JSON.stringify(data.card);
  assert.equal(data.runId,17);assert.equal(data.repositoryId,1415659399);
- assert.match(serialized,/花火 Server · 代码检查 通过/);assert.doesNotMatch(serialized,/部署状态|本次变更重点/);
+ assert.match(serialized,/花火 Server · 检查通过/);assert.doesNotMatch(serialized,/部署状态|本次变更重点/);
  assert.match(serialized,/2 分 3 秒/);
  assert.doesNotMatch(serialized,/<at|useful detail|hidden|\]\(https:\/\/other/);
  assert.match(serialized,/pull\/1/);
 });
+test('uses the checked commit author, with a shared title and no visible commit suffix',async()=>{
+ const event=fixture();
+ event.workflow_run.actor={login:'retry-operator'};
+ const commit={sha:event.workflow_run.head_sha,author:{login:'original-author'},
+  committer:{login:'merge-operator'},commit:{author:{name:'Display name',email:'hidden@example.test'}}};
+ const data=await prepareNotification(event,reader(event,{commit}));
+ const card=JSON.stringify(data.card);
+ assert.equal(data.card.header.title.content,'花火 Server · 检查通过');
+ assert.match(card,/提交人 original-author/);
+ assert.doesNotMatch(card,/aaaaaaa|部署状态|retry-operator|merge-operator|hidden@example.test/);
+ assert.equal(data.sha,event.workflow_run.head_sha);
+});
+
+test('uses a display name only from the exact commit and never guesses an author',async()=>{
+ const event=fixture();
+ const sha=event.workflow_run.head_sha;
+ const data=await prepareNotification(event,reader(event,{commit:{sha,commit:{author:{name:'花火测试'}}}}));
+ assert.match(JSON.stringify(data.card),/提交人 花火测试/);
+ const mismatch=await prepareNotification(event,reader(event,{commit:{sha:'b'.repeat(40),author:{login:'other-commit'}}}));
+ assert.match(JSON.stringify(mismatch.card),/提交人 未确认/);
+ assert.doesNotMatch(JSON.stringify(mismatch.card),/other-commit/);
+ event.workflow_run.head_commit={id:sha,author:{name:'已核验的提交人'}};
+ const fallback=await prepareNotification(event,reader(event));
+ assert.match(JSON.stringify(fallback.card),/提交人 已核验的提交人/);
+});
+
 test('shows failed stage and job link for exact attempt',async()=>{
  const event=fixture('failure');
  const data=await prepareNotification(event,reader(event,{jobs:[{id:21,name:'Lint',conclusion:'failure',steps:[{name:'ESLint',conclusion:'failure'}]}]}));
@@ -57,12 +83,15 @@ test('mixed workflows report only the validation result, even when deployment fa
   const event = validationFixture(workflow);
   const validation = {id:1,name:workflow[4],conclusion:'success',started_at:'2026-12-02T01:00:00Z',completed_at:'2026-12-02T01:00:06Z'};
   const deployment = {id:2,name:'Deploy to test ACK',conclusion:'failure',steps:[{name:'Deployment-only error',conclusion:'failure'}]};
-  const data = await prepareNotification(event,reader(event,{jobs:[deployment,validation]}));
-  assert.match(data.card.header.title.content,/检查 通过$/);
+  const commit = {sha:event.workflow_run.head_sha,author:{login:'verified-author'}};
+  const data = await prepareNotification(event,reader(event,{jobs:[deployment,validation],commit}));
+  assert.match(data.card.header.title.content,/检查通过$/);
   assert.equal(data.card.header.template,'green');
   assert.equal(data.conclusion,'failure');
   const card = JSON.stringify(data.card);
   assert.match(card,/6 秒/);
+  assert.match(card,/提交人 verified-author/);
+  assert.doesNotMatch(card,/aaaaaaa/);
   assert.doesNotMatch(card,/部署|Deployment-only error|job\/2|2 分 3 秒/);
  }
 });
@@ -74,7 +103,7 @@ test('validation failures point to the failed check, and skipped validation send
  const validation = {id:1,name:workflow[4],conclusion:'failure',steps:[{name:'Lint',conclusion:'failure'}]};
  const base = reader(event,{jobs:[deployment,validation]});
  const data = await prepareNotification(event,base);
- assert.match(data.card.header.title.content,/检查 失败$/);
+ assert.match(data.card.header.title.content,/检查失败$/);
  assert.match(JSON.stringify(data.card),/代码规范检查/);
  assert.match(JSON.stringify(data.card),/job\/1/);
  assert.doesNotMatch(JSON.stringify(data.card),/Deploy to test|job\/2/);
@@ -149,7 +178,7 @@ test('Server push CI notifies directly for passed and failed checks',async()=>{
    paths.push(path);
    return path.startsWith('/actions/workflows/') ? {state:'active'} : base(path);
   });
-  assert.equal(data?.card.header.title.content,'花火 Server · 代码检查 '+label);
+  assert.equal(data?.card.header.title.content,'花火 Server · 检查'+label);
   assert.ok(paths.every(path=>!path.startsWith('/actions/workflows/')));
  }
 });
