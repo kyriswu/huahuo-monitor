@@ -30,3 +30,17 @@ test('rejects unbounded API paths and failed responses without exposing provider
  await assert.rejects(()=>read('/actions/runs/17/attempts/2'),/NOTIFICATION_GITHUB_READ_FAILED/);
  await assert.rejects(()=>read('/actions/jobs/31/logs?redirect=https://evil.invalid'));
 });
+
+test('allows only the fixed successful test CI lookup for Server',async()=>{
+ const candidate = 'a'.repeat(40);
+ const path = '/actions/workflows/release-smoke-check.yml/runs?branch=test&event=push&status=success&head_sha='+candidate+'&per_page=10';
+ const fetcher = async url => {
+  assert.equal(url, 'https://api.github.com/repos/kyriswu/huahuo-server'+path);
+  return Response.json({workflow_runs:[]});
+ };
+ const read = githubReader('kyriswu/huahuo-server','token',fetcher);
+ assert.deepEqual(await read(path),{workflow_runs:[]});
+ await assert.rejects(()=>read(path.replace('branch=test','branch=main')), /NOTIFICATION_GITHUB_PATH_INVALID/);
+ const other = githubReader('kyriswu/huahuo-agent','token',fetcher);
+ await assert.rejects(()=>other(path), /NOTIFICATION_GITHUB_PATH_INVALID/);
+});

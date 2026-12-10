@@ -1,3 +1,17 @@
+export const serverCiWorkflow = 418996786;
+export const serverCiPath = '.github/workflows/release-smoke-check.yml';
+const candidateCiPath = /^\/actions\/workflows\/release-smoke-check\.yml\/runs\?branch=test&event=push&status=success&head_sha=[a-f0-9]{40}&per_page=10$/u;
+
+export async function testCiRunId(sha, repositoryId, read) {
+ const result = await read(`/actions/workflows/release-smoke-check.yml/runs?branch=test&event=push&status=success&head_sha=${sha}&per_page=10`).catch(()=>null);
+ if (!Array.isArray(result?.workflow_runs)) return;
+ return result.workflow_runs.find(run=>run?.head_sha === sha && run.head_branch === 'test'
+  && run.event === 'push' && run.status === 'completed' && run.conclusion === 'success'
+  && run.workflow_id === serverCiWorkflow && run.path === serverCiPath
+  && run.repository?.id === repositoryId && run.head_repository?.id === repositoryId
+  && Number.isSafeInteger(run.id) && run.id > 0)?.id;
+}
+
 async function readBounded(response) {
  const chunks=[];let size=0;
  try {
@@ -13,7 +27,8 @@ async function readBounded(response) {
 export function githubReader(repository,token,fetcher=fetch) {
  if(!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repository)||!token)throw Error('NOTIFICATION_CONTEXT_INVALID');
  return async path=>{
-  if(!/^\/(?:actions\/runs\/[1-9]\d*(?:\/attempts\/[1-9]\d*(?:\/jobs\?per_page=100)?)?|actions\/workflows\/test-server-release\.yml|commits\/[a-f0-9]{40}(?:\/pulls\?per_page=100)?|git\/ref\/notes\/huahuo-test-source\/[a-f0-9]{40}|git\/commits\/[a-f0-9]{40}|actions\/jobs\/[1-9]\d*\/logs)$/.test(path)) {
+  if(!/^\/(?:actions\/runs\/[1-9]\d*(?:\/attempts\/[1-9]\d*(?:\/jobs\?per_page=100)?)?|actions\/workflows\/test-server-release\.yml|commits\/[a-f0-9]{40}(?:\/pulls\?per_page=100)?|git\/ref\/notes\/huahuo-test-source\/[a-f0-9]{40}|git\/commits\/[a-f0-9]{40}|actions\/jobs\/[1-9]\d*\/logs)$/.test(path)
+   && !(repository === 'kyriswu/huahuo-server' && candidateCiPath.test(path))) {
    throw Error('NOTIFICATION_GITHUB_PATH_INVALID');
   }
   const logs=path.endsWith('/logs');

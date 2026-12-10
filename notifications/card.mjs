@@ -1,13 +1,15 @@
 import {parseSourceMessage,sourceRef} from './local-source.mjs';
 import {displayText,displayResult} from './display.mjs';
 import {serverReleaseCard} from './server-release.mjs';
+import {serverCiWorkflow, serverCiPath} from './github.mjs';
+import {cardField, cardHeading, cardText, describeDuration, metadataColumn, notificationHeader} from './card-layout.mjs';
+import {describeServerServices} from './server-services.mjs';
 const serverRepo = 'kyriswu/huahuo-server';
 // A run with run-name can expose the title as name in the GitHub run API.
-const serverCiWorkflow = 418996786;
 const smokeWorkflow = 418998333;
 const releaseWorkflow = 419017189;
 const serverWorkflows = new Map([
- [serverCiWorkflow, '.github/workflows/release-smoke-check.yml'],
+ [serverCiWorkflow, serverCiPath],
  [releaseWorkflow, '.github/workflows/test-server-release.yml'],
  [smokeWorkflow, '.github/workflows/release-smoke.yml'],
 ]);
@@ -44,14 +46,6 @@ function singleLine(value) {
   if (typeof value !== 'string') return '';
   const line = value.split(/\r\n|[\r\n\u2028\u2029]/u, 1)[0].replace(/[\p{Cc}\p{Cf}]/gu, ' ').trim();
   return Array.from(line).slice(0, 160).join('');
-}
-
-function describeDuration(startedAt, completedAt) {
- const start = Date.parse(startedAt);
- const end = Date.parse(completedAt);
- if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) return null;
- const seconds = Math.floor((end - start) / 1000);
- return seconds < 60 ? seconds + ' 秒' : Math.floor(seconds / 60) + ' 分 ' + (seconds % 60) + ' 秒';
 }
 
 function validateRun(run, repository) {
@@ -107,21 +101,18 @@ function commitAuthor(commit, run) {
  return names.find(name => name && !name.includes('@')) ?? '未确认';
 }
 
-function cardHeading(title) {
- return {tag:'markdown',content:'**'+title+'**'};
-}
-
-function cardText(content) {
- return {tag:'div',text:{tag:'plain_text',content}};
-}
-
-function cardField(label, value) {
- return [cardHeading(label),cardText(value)];
-}
-
-function metadataColumn(label, value) {
- return {tag:'column',width:'weighted',weight:1,vertical_align:'top',
-  elements:cardField(label,value)};
+function serverImpact(details, jobs) {
+ if ((details?.total_count ?? jobs.length) !== jobs.length) return '待确认';
+ const reports = jobs.filter(job=>job.name === 'Release impact report' && job.conclusion === 'success');
+ const steps = reports.length === 1 ? reports[0].steps : null;
+ const markers = Array.isArray(steps) ? steps.filter(step=>step.conclusion === 'success' && step.name?.startsWith('影响服务 · ')) : [];
+ if (markers.length !== 1) return '待确认';
+ const scope = markers[0].name.slice('影响服务 · '.length);
+ if (scope === 'none') return '未发现运行服务受影响';
+ const partial = scope.endsWith(':partial');
+ const services = describeServerServices(partial ? scope.slice(0,-8) : scope);
+ if (!services) return '待确认';
+ return partial ? services + '（其余影响待确认）' : services;
 }
 
 export async function prepareNotification(event, read) {
@@ -141,7 +132,7 @@ export async function prepareNotification(event, read) {
  if (repository === serverRepo && verified.workflow_id === releaseWorkflow) {
   if (verified.head_branch !== 'main' || verified.head_repository?.id !== config.id ||
    !['workflow_run','workflow_dispatch'].includes(verified.event)) throw Error('NOTIFICATION_EVENT_INVALID');
-  const card = await serverReleaseCard(verified, repository, read);
+  const card = await serverReleaseCard(verified, repository, config.label, read);
   return card ? notification(run, repository, config, card) : null;
  }
  if (repository === serverRepo && verified.workflow_id === serverCiWorkflow && run.head_branch === 'main' && !pullRequestRun) return null;
@@ -191,6 +182,9 @@ export async function prepareNotification(event, read) {
  if (duration) columns.push(metadataColumn('耗时',duration));
  if (run.run_attempt > 1) columns.push(metadataColumn('运行次数','第 ' + run.run_attempt + ' 次'));
  const elements = [{tag:'column_set',flex_mode:'stretch',columns}];
+ if (repository === serverRepo && verified.workflow_id === serverCiWorkflow) {
+  elements.push({tag:'hr'},...cardField('影响服务',serverImpact(details,jobs)));
+ }
 
  const checkNames = check ? [check.name] : jobs.map(job=>job?.name)
   .filter(name=>['Server code checks','PostgreSQL and Redis integration','Agent CI'].includes(name));
@@ -207,9 +201,10 @@ export async function prepareNotification(event, read) {
 
  const status = passed ? '通过' : displayResult(conclusion);
  const subject = repository === serverRepo && verified.workflow_id === smokeWorkflow ? '部署后 API 验证' : '检查';
- const card = {schema:'2.0',header:{template:passed?'green':conclusion==='cancelled'?'grey':'red',
-  title:{tag:'plain_text',content:config.label + ' · ' + subject + status},
-  subtitle:{tag:'plain_text',content:'分支：' + branchText}},body:{vertical_spacing:'8px',elements}};
+ const branchTag = pullRequestRun ? singleLine(requestPr?.base?.ref) || '目标未确认' : displayBranch || '分支未确认';
+ const template = passed ? 'green' : conclusion === 'cancelled' ? 'grey' : 'red';
+ const header = notificationHeader(template, config.label + ' · ' + subject + status, '分支：' + branchText, repository, branchTag);
+ const card = {schema:'2.0',header,body:{vertical_spacing:'8px',elements}};
  return notification(run, repository, config, card);
 }
 
