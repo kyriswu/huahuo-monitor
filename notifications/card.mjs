@@ -39,6 +39,7 @@ const repositories = {
 const isPositiveId = value => Number.isSafeInteger(value) && value > 0;
 const conclusions = new Set(['success','failure','cancelled','timed_out','action_required','neutral','skipped','stale','startup_failure']);
 const failures = new Set(['failure', 'timed_out', 'startup_failure']);
+const prContextPattern = /^PR 检查记录 · ([1-9][0-9]{0,15}) · (\S{1,160}) · (\S{1,160}) · ([a-f0-9]{40}) · ([1-9][0-9]{0,15})$/u;
 
 function singleLine(value) {
   if (typeof value !== 'string') return '';
@@ -90,6 +91,27 @@ function pullRequestSource(run, prs, repository) {
  return candidates.length === 1 ? candidates[0] : null;
 }
 
+async function recordedPullRequest(run, details, read) {
+ const jobs = details?.jobs;
+ if (!Array.isArray(jobs) || (details.total_count ?? jobs.length) !== jobs.length) return null;
+ const checks = jobs.filter(job=>job?.name === 'Server code checks' && isPositiveId(job.id));
+ const steps = checks.length === 1 ? checks[0].steps : null;
+ const records = Array.isArray(steps) ? steps.filter(step=>step?.name?.startsWith('PR 检查记录 · ')) : [];
+ if (records.length !== 1 || records[0].conclusion !== 'success') return null;
+ const match = prContextPattern.exec(records[0].name);
+ if (!match) return null;
+ const [, prNumber, target, source, sha, sourceRepositoryId] = match;
+ const number = Number(prNumber);
+ const sourceId = Number(sourceRepositoryId);
+ if (!isPositiveId(number) || !isPositiveId(sourceId) || singleLine(target) !== target
+  || source !== run.head_branch || sha !== run.head_sha || sourceId !== run.head_repository?.id) return null;
+ const pr = await read('/pulls/' + number).catch(()=>null);
+ if (pr?.number !== number || pr.base?.repo?.id !== run.repository.id
+  || pr.head?.ref !== source || pr.head?.repo?.id !== sourceId) return null;
+ // The current PR may have moved to a new target or received more commits.
+ return {number,base:{ref:target},head:{ref:source}};
+}
+
 function commitAuthor(commit, run) {
  const exactCommit = commit?.sha === run.head_sha ? commit : null;
  const login = singleLine(exactCommit?.author?.login);
@@ -138,11 +160,14 @@ export async function prepareNotification(event, read, {deploymentInProgress}={}
  const testUpdate = displayBranch === 'test' && run.event === 'push';
  const deploymentHint = passed && testUpdate && repository === serverRepo && verified.workflow_id === serverCiWorkflow
   ? deploymentInProgress?.(verified,read) : null;
+ const hasPrContext = repository === serverRepo && verified.workflow_id === serverCiWorkflow && verified.event === 'pull_request';
+ const commitResponse = read('/commits/' + run.head_sha).catch(()=>null);
+ const recordedPr = hasPrContext ? await recordedPullRequest(verified,details,read) : null;
  const [prs, commit] = await Promise.all([
-  read('/commits/' + run.head_sha + '/pulls?per_page=100').catch(()=>null),
-  read('/commits/' + run.head_sha).catch(()=>null),
+  recordedPr ? null : read('/commits/' + run.head_sha + '/pulls?per_page=100').catch(()=>null),
+  commitResponse,
  ]);
- const requestPr = pullRequestRun ? pullRequestSource(verified,prs,repository) : null;
+ const requestPr = pullRequestRun ? recordedPr ?? pullRequestSource(verified,prs,repository) : null;
  const pr = Array.isArray(prs) ? prs.find(pr=>isPositiveId(pr?.number) && pr.base?.repo?.full_name === repository
   && (pullRequestRun ? pr.number === requestPr?.number
    : pr.merged_at && pr.base.ref === displayBranch && pr.merge_commit_sha === run.head_sha)) ?? requestPr : requestPr;

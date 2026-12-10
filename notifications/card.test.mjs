@@ -284,6 +284,51 @@ test('uses a unique exact commit PR when run PR metadata is absent',async()=>{
  const data=await prepareNotification(event,reader(event,{pr:[pr]}));
  assert.equal(branchSubtitle(data),'origin/main <- origin/fix/h5-common-release-gate');
 });
+test('uses the PR event record when GitHub has not connected the CI run to its PR',async()=>{
+ const {event,pr}=pullRequestFixture('main','codex/server-deployment-progress-label');
+ const run=event.workflow_run;
+ run.pull_requests=[];
+ run.head_repository=pr.head.repo;
+ const marker={name:`PR 检查记录 · 142 · main · ${run.head_branch} · ${run.head_sha} · 1415659399`,conclusion:'success'};
+ const jobs=[{id:8,name:'Server code checks',conclusion:'success',steps:[marker]}];
+ const fromRun=reader(event,{jobs});
+ // The PR got a new head commit and switched targets after this check started.
+ pr.base.ref='test';
+ pr.head.sha='b'.repeat(40);
+ const requests=[];
+ const data=await prepareNotification(event,async path=>{
+  requests.push(path);
+  return path==='/pulls/142'?pr:fromRun(path);
+ });
+ assert.ok(requests.includes('/pulls/142'));
+ assert.ok(!requests.some(path=>path.includes('/pulls?')));
+ assert.equal(branchSubtitle(data),'origin/main <- origin/codex/server-deployment-progress-label');
+ assert.deepEqual(data.card.header.text_tag_list[1],{tag:'text_tag',text:{tag:'plain_text',content:'main'},color:'red'});
+ assert.match(data.card.body.elements.at(-1).content,/\[PR #142\]\(https:\/\/github\.com\/kyriswu\/huahuo-server\/pull\/142\)/);
+});
+
+test('ignores an invalid, skipped, ambiguous or mismatched PR context',async()=>{
+ const {event,pr}=pullRequestFixture('main');
+ const run=event.workflow_run;
+ run.pull_requests=[];
+ run.head_repository=pr.head.repo;
+ const name=`PR 检查记录 · 142 · main · ${run.head_branch} · ${run.head_sha} · 1415659399`;
+ const marker={name,conclusion:'success'};
+ const failures=[
+  {steps:[{...marker,name:name.replace(run.head_sha,'b'.repeat(40))}]},
+  {steps:[{...marker,name:name.replace(run.head_branch,'different-branch')}]},
+  {steps:[{...marker,conclusion:'skipped'}]},
+  {steps:[marker,marker]},
+  {steps:[marker],matchingPr:{...pr,base:{...pr.base,repo:{id:12}}}},
+  {steps:[marker],matchingPr:{...pr,head:{...pr.head,repo:{id:12}}}},
+ ];
+ for (const {steps,matchingPr=pr} of failures) {
+  const fromRun=reader(event,{jobs:[{id:8,name:'Server code checks',conclusion:'success',steps}]});
+  const data=await prepareNotification(event,async path=>path==='/pulls/142'?matchingPr:fromRun(path));
+  assert.equal(branchSubtitle(data),'目标未确认 <- origin/fix/h5-common-release-gate');
+  assert.doesNotMatch(data.card.body.elements.at(-1).content,/PR #142/);
+ }
+});
 test('does not guess test or main when the PR target cannot be confirmed',async()=>{
  const {event,pr}=pullRequestFixture();event.workflow_run.pull_requests=[];
  for(const prs of [[],[pr,{...pr,number:143,base:{...pr.base,ref:'main'}}]]) {
