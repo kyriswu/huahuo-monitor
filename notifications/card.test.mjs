@@ -372,7 +372,7 @@ test('uses original timing on maintenance confirmation and only reports verified
  }
 });
 
-test('keeps completed rollout facts and the CI link when external acceptance fails', async () => {
+test('keeps the rollout timing and CI link when external acceptance fails', async () => {
  const event = releaseFixture('failure');
  const sha = 'b'.repeat(40);
  const ci = {...fixture().workflow_run,id:99,head_sha:sha,head_repository:event.repository};
@@ -383,7 +383,8 @@ test('keeps completed rollout facts and the CI link when external acceptance fai
  ]}];
  const data = await prepareNotification(event,reader(event,{jobs,ciRuns:[ci]}));
  assert.equal(data.card.header.template,'red');
- assert.equal(fieldValue(data,'影响服务'),'服务端 API');
+ assert.equal(fieldValue(data,'部署耗时'),'2 分 8 秒');
+ assert.equal(fieldValue(data,'影响服务'),undefined);
  assert.equal(fieldValue(data,'验收结果'),'公开 API 检查未通过');
  assert.match(JSON.stringify(data.card), /\/actions\/runs\/99/);
 });
@@ -400,26 +401,29 @@ test('shows the independent voiceprint service and only its verified acceptance'
  assert.equal(fieldValue(data,'验收结果'),'声纹服务启动与鉴权通过');
 });
 
-test('shows advisory service impact only on Server CI from its successful report', async () => {
+test('Server CI reports the check result independently of advisory service impact', async () => {
  const event = fixture();
- const impact = name => [{id:21,name:'Release impact report',conclusion:'success',steps:[{name,conclusion:'success'}]}];
- for (const [marker, label] of [
-  ['影响服务 · api-server,admin','服务端 API · 管理后台'],
-  ['影响服务 · worker:partial','后台任务（其余影响待确认）'],
-  ['影响服务 · none','未发现运行服务受影响'],
-  ['影响服务 · unknown','待确认'],
-  ['影响服务 · admin,admin','待确认'],
- ]) {
-  const data = await prepareNotification(event,reader(event,{jobs:impact(marker)}));
-  assert.equal(fieldValue(data,'影响服务'),label);
+ const check = {id:20,name:'Server code checks',conclusion:'success'};
+ const report = {id:21,name:'Release impact report',conclusion:'success',
+  steps:[{name:'影响服务 · h5',conclusion:'success'}]};
+ for (const jobs of [[check],[check,report]]) {
+  const data = await prepareNotification(event,reader(event,{jobs}));
+  assert.match(data.card.header.title.content,/检查通过$/);
+  assert.equal(fieldValue(data,'影响服务'),undefined);
  }
- const skipped = impact('影响服务 · admin');
- skipped[0].steps[0].conclusion = 'skipped';
- assert.equal(fieldValue(await prepareNotification(event,reader(event,{jobs:skipped})),'影响服务'),'待确认');
- const {event: agent} = pullRequestFixture('main','fix/check-card');
- agent.repository={full_name:'kyriswu/huahuo-agent',id:1427064230,default_branch:'main'};
- Object.assign(agent.workflow_run,{repository:agent.repository,name:'Agent CI',path:'.github/workflows/agent-ci.yml'});
- assert.equal(fieldValue(await prepareNotification(agent,reader(agent,{jobs:impact('影响服务 · admin')})),'影响服务'),undefined);
+});
+
+test('waits for completed acceptance before showing affected services', async () => {
+ const event = releaseFixture();
+ const sha = 'b'.repeat(40);
+ const jobs = [{id:1,conclusion:'success',steps:[
+  {name:`等待人工验收 · ${sha}`,conclusion:'success'},
+  {name:'部署回执 · 1796904312:1796904440:api-server,admin',conclusion:'success'},
+ ]}];
+ const data = await prepareNotification(event,reader(event,{jobs}));
+ assert.equal(data.card.header.template,'orange');
+ assert.equal(fieldValue(data,'验收结果'),'等待后台发码、App 兑换和后台核销');
+ assert.equal(fieldValue(data,'影响服务'),undefined);
 });
 
 test('never reports a release as successful from skipped, conflicting or unavailable evidence', async () => {
