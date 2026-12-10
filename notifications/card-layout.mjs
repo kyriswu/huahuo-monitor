@@ -3,7 +3,7 @@ function plainText(content) {
 }
 
 export function notificationHeader(template, title, subtitle, repository, branch) {
- const tags = [[repository.split('/')[1],'neutral'],[branch,'blue']];
+ const tags = [[repository.split('/')[1],'neutral'],[branch,branch === 'main' ? 'red' : 'blue']];
  return {
   template,
   title:plainText(title),
