@@ -187,18 +187,13 @@ export async function prepareNotification(event, read) {
  const columns = [metadataColumn('提交人',commitAuthor(commit,verified))];
  if (duration) columns.push(metadataColumn('耗时',duration));
  if (run.run_attempt > 1) columns.push(metadataColumn('运行次数','第 ' + run.run_attempt + ' 次'));
- if (repository === serverRepo) columns.push(metadataColumn('提交',run.head_sha.slice(0, 7)));
- const elements = [
-  cardHeading('检查信息'),
-  ...cardField('分支',branchText),
-  {tag:'column_set',flex_mode:'stretch',columns},
- ];
+ const elements = [{tag:'column_set',flex_mode:'stretch',columns}];
 
  const checkNames = check ? [check.name] : jobs.map(job=>job?.name)
   .filter(name=>['Server code checks','PostgreSQL and Redis integration','Agent CI'].includes(name));
  if (checkNames.length || failedJob) {
   elements.push({tag:'hr'},cardHeading('检查详情'));
-  if (checkNames.length) elements.push(...cardField('检查项目',[...new Set(checkNames.map(displayText))].join(' · ')));
+  if (checkNames.length) elements.push(cardText([...new Set(checkNames.map(displayText))].join(' · ')));
   if (failedJob) {
    const step = Array.isArray(failedJob.steps) ? failedJob.steps.find(step=>failures.has(step?.conclusion)) : null;
    const labels = [failedJob.name,step?.name].map(name=>displayText(singleLine(name))).filter(Boolean);
@@ -210,7 +205,8 @@ export async function prepareNotification(event, read) {
  const status = passed ? '通过' : displayResult(conclusion);
  const subject = verified.name === smokeWorkflow ? '部署后 API 验证' : '检查';
  const card = {schema:'2.0',header:{template:passed?'green':conclusion==='cancelled'?'grey':'red',
-  title:{tag:'plain_text',content:config.label + ' · ' + subject + status}},body:{vertical_spacing:'8px',elements}};
+  title:{tag:'plain_text',content:config.label + ' · ' + subject + status},
+  subtitle:{tag:'plain_text',content:'分支：' + branchText}},body:{vertical_spacing:'8px',elements}};
  return notification(run, repository, config, card);
 }
 
