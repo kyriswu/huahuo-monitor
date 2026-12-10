@@ -6,6 +6,7 @@ export const serverReleaseWorkflow = 419017189;
 export const serverReleasePath = '.github/workflows/test-server-release.yml';
 const candidateCiPath = /^\/actions\/workflows\/release-smoke-check\.yml\/runs\?branch=test&event=push&status=success&head_sha=[a-f0-9]{40}&per_page=10$/u;
 const deploymentRunsPath = '/actions/workflows/test-server-release.yml/runs?branch=main&event=workflow_run&per_page=12';
+const serverPrPath = /^\/pulls\/[1-9][0-9]{0,15}$/u;
 
 const isId = value => Number.isSafeInteger(value) && value > 0;
 
@@ -64,7 +65,7 @@ export function githubReader(repository,token,fetcher=fetch) {
  if(!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repository)||!token)throw Error('NOTIFICATION_CONTEXT_INVALID');
  return async (path,signal)=>{
   if(!/^\/(?:actions\/runs\/[1-9]\d*(?:\/attempts\/[1-9]\d*(?:\/jobs\?per_page=100)?)?|actions\/workflows\/test-server-release\.yml|commits\/[a-f0-9]{40}(?:\/pulls\?per_page=100)?|git\/ref\/notes\/huahuo-test-source\/[a-f0-9]{40}|git\/commits\/[a-f0-9]{40}|actions\/jobs\/[1-9]\d*\/logs)$/.test(path)
-   && !(repository === 'kyriswu/huahuo-server' && (candidateCiPath.test(path) || path === deploymentRunsPath))) {
+   && !(repository === 'kyriswu/huahuo-server' && (candidateCiPath.test(path) || path === deploymentRunsPath || serverPrPath.test(path)))) {
    throw Error('NOTIFICATION_GITHUB_PATH_INVALID');
   }
   const logs=path.endsWith('/logs');

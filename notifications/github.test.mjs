@@ -108,3 +108,16 @@ test('limits the deployment list lookup to the Server repository and the fixed p
  const other = githubReader('kyriswu/huahuo-agent','token',fetcher);
  await assert.rejects(()=>other(deploymentPath),/NOTIFICATION_GITHUB_PATH_INVALID/);
 });
+
+test('reads a recorded PR number through the Server repository only',async()=>{
+ const fetcher = async url => {
+  assert.equal(url,'https://api.github.com/repos/kyriswu/huahuo-server/pulls/195');
+  return Response.json({number:195});
+ };
+ const read = githubReader('kyriswu/huahuo-server','token',fetcher);
+ assert.deepEqual(await read('/pulls/195'),{number:195});
+ await assert.rejects(()=>read('/pulls/195?state=all'),/NOTIFICATION_GITHUB_PATH_INVALID/);
+ await assert.rejects(()=>read('/pulls/195/commits'),/NOTIFICATION_GITHUB_PATH_INVALID/);
+ const other = githubReader('kyriswu/huahuo-agent','token',fetcher);
+ await assert.rejects(()=>other('/pulls/195'),/NOTIFICATION_GITHUB_PATH_INVALID/);
+});
