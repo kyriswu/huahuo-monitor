@@ -102,9 +102,13 @@ function cardText(content) {
  return {tag:'div',text:{tag:'plain_text',content}};
 }
 
+function cardField(label, value) {
+ return [cardHeading(label),cardText(value)];
+}
+
 function metadataColumn(label, value) {
  return {tag:'column',width:'weighted',weight:1,vertical_align:'top',
-  elements:[cardHeading(label),cardText(value)]};
+  elements:cardField(label,value)};
 }
 
 export async function prepareNotification(event, read) {
@@ -165,29 +169,29 @@ export async function prepareNotification(event, read) {
  const duration = check ? describeDuration(check.started_at,check.completed_at) : describeDuration(verified.run_started_at,verified.updated_at);
  const columns = [metadataColumn('提交人',commitAuthor(commit,verified))];
  if (duration) columns.push(metadataColumn('耗时',duration));
+ if (run.run_attempt > 1) columns.push(metadataColumn('运行次数','第 ' + run.run_attempt + ' 次'));
  const elements = [
   cardHeading('检查信息'),
+  ...cardField('分支',branchText),
   {tag:'column_set',flex_mode:'stretch',columns},
  ];
- if (run.run_attempt > 1) elements.push(cardText('第 ' + run.run_attempt + ' 次运行'));
 
  const checkNames = check ? [check.name] : jobs.map(job=>job?.name)
   .filter(name=>['Server code checks','PostgreSQL and Redis integration','Agent CI'].includes(name));
  if (checkNames.length || failedJob) {
   elements.push({tag:'hr'},cardHeading('检查详情'));
-  if (checkNames.length) elements.push(cardText([...new Set(checkNames.map(displayText))].join(' · ')));
+  if (checkNames.length) elements.push(...cardField('检查项目',[...new Set(checkNames.map(displayText))].join(' · ')));
   if (failedJob) {
    const step = Array.isArray(failedJob.steps) ? failedJob.steps.find(step=>failures.has(step?.conclusion)) : null;
    const labels = [failedJob.name,step?.name].map(name=>displayText(singleLine(name))).filter(Boolean);
-   elements.push(cardHeading('失败位置'),cardText(labels.join(' / ')));
+   elements.push(...cardField('失败位置',labels.join(' / ')));
   }
  }
  elements.push({tag:'hr'},{tag:'markdown',content:links.join(' · ')});
 
  const status = passed ? '通过' : displayResult(conclusion);
  const card = {schema:'2.0',header:{template:passed?'green':conclusion==='cancelled'?'grey':'red',
-  title:{tag:'plain_text',content:config.label + ' · 检查' + status},
-  subtitle:{tag:'plain_text',content:'分支：' + branchText}},body:{vertical_spacing:'8px',elements}};
+  title:{tag:'plain_text',content:config.label + ' · 检查' + status}},body:{vertical_spacing:'8px',elements}};
  if (Buffer.byteLength(JSON.stringify({card})) > 11000) throw Error('NOTIFICATION_CARD_TOO_LARGE');
  return {repository,repositoryId:config.id,runId:run.id,attempt:run.run_attempt,sha:run.head_sha,conclusion:run.conclusion,card};
 }
