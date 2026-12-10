@@ -2,10 +2,12 @@ import {parseSourceMessage,sourceRef} from './local-source.mjs';
 import {displayText,displayResult} from './display.mjs';
 import {serverReleaseCard} from './server-release.mjs';
 const serverRepo = 'kyriswu/huahuo-server';
-const releaseWorkflow = '发布到测试环境';
-const smokeWorkflow = '验证部署后的 API';
+// A run with run-name can expose the title as name in the GitHub run API.
+const serverCiWorkflow = 418996786;
+const smokeWorkflow = 418998333;
+const releaseWorkflow = 419017189;
 const serverWorkflows = new Map([
- ['Server CI', '.github/workflows/release-smoke-check.yml'],
+ [serverCiWorkflow, '.github/workflows/release-smoke-check.yml'],
  [releaseWorkflow, '.github/workflows/test-server-release.yml'],
  [smokeWorkflow, '.github/workflows/release-smoke.yml'],
 ]);
@@ -54,7 +56,7 @@ function describeDuration(startedAt, completedAt) {
 
 function validateRun(run, repository) {
  const config = repositories[repository];
- const path = repository === serverRepo ? serverWorkflows.get(run?.name)
+ const path = repository === serverRepo ? serverWorkflows.get(run?.workflow_id)
   : run?.name === config?.workflow ? config?.path : undefined;
  if (!path || run?.repository?.full_name !== repository || run.repository.id !== config.id
   || typeof run.path !== 'string' || run.path.split('@', 1)[0] !== path
@@ -130,18 +132,19 @@ export async function prepareNotification(event, read) {
  if (event.repository.id !== config.id) throw Error('NOTIFICATION_EVENT_INVALID');
  const verified = await read('/actions/runs/'+run.id+'/attempts/'+run.run_attempt);
  validateRun(verified, repository);
- for (const key of ['id','run_attempt','name','head_sha','event','head_branch','conclusion']) {
+ const workflowKey = repository === serverRepo ? 'workflow_id' : 'name';
+ for (const key of ['id','run_attempt',workflowKey,'head_sha','event','head_branch','conclusion']) {
   if (verified[key] !== run[key]) throw Error('NOTIFICATION_EVENT_MISMATCH');
  }
 
  const pullRequestRun = ['pull_request','pull_request_target'].includes(verified.event);
- if (repository === serverRepo && verified.name === releaseWorkflow) {
+ if (repository === serverRepo && verified.workflow_id === releaseWorkflow) {
   if (verified.head_branch !== 'main' || verified.head_repository?.id !== config.id ||
    !['workflow_run','workflow_dispatch'].includes(verified.event)) throw Error('NOTIFICATION_EVENT_INVALID');
   const card = await serverReleaseCard(verified, repository, read);
   return card ? notification(run, repository, config, card) : null;
  }
- if (repository === serverRepo && verified.name === 'Server CI' && run.head_branch === 'main' && !pullRequestRun) return null;
+ if (repository === serverRepo && verified.workflow_id === serverCiWorkflow && run.head_branch === 'main' && !pullRequestRun) return null;
 
  const details = await read('/actions/runs/'+run.id+'/attempts/'+run.run_attempt+'/jobs?per_page=100').catch(()=>null);
  let jobs = Array.isArray(details?.jobs) ? details.jobs : [];
@@ -203,7 +206,7 @@ export async function prepareNotification(event, read) {
  elements.push({tag:'hr'},{tag:'markdown',content:links.join(' · ')});
 
  const status = passed ? '通过' : displayResult(conclusion);
- const subject = verified.name === smokeWorkflow ? '部署后 API 验证' : '检查';
+ const subject = repository === serverRepo && verified.workflow_id === smokeWorkflow ? '部署后 API 验证' : '检查';
  const card = {schema:'2.0',header:{template:passed?'green':conclusion==='cancelled'?'grey':'red',
   title:{tag:'plain_text',content:config.label + ' · ' + subject + status},
   subtitle:{tag:'plain_text',content:'分支：' + branchText}},body:{vertical_spacing:'8px',elements}};
