@@ -7,6 +7,10 @@ function fixture(conclusion='success') {
  return {repository:{full_name:repo,id:1415659399,default_branch:'main'},workflow_run:run};
 }
 function reader(event, {pr=[],jobs=[],commit=null}={}) {return async path=>path.includes('/attempts/')&&!path.includes('/jobs')?event.workflow_run:path.startsWith('/commits/')?(path.includes('/pulls?')?pr:commit):{jobs};}
+function metaValue(data, label) {
+ const grid = data.card.body.elements.find(element=>element.tag==='column_set');
+ return grid?.columns.find(column=>column.elements[0].content==='**'+label+'**')?.elements[1].text.content;
+}
 test('keeps CI evidence and links without deployment or change-summary text',async()=>{
  const event=fixture();
  const pr=[{number:1,title:'<at id=all></at> [link](https://other.invalid)',body:'## Summary\n- useful detail\n## Tests\n- hidden',merged_at:'2026-12-02',merge_commit_sha:'a'.repeat(40),base:{ref:'test',repo:{full_name:repo}}}];
@@ -16,7 +20,8 @@ test('keeps CI evidence and links without deployment or change-summary text',asy
  assert.match(serialized,/花火 Server · 检查通过/);assert.doesNotMatch(serialized,/部署状态|本次变更重点/);
  assert.match(serialized,/2 分 3 秒/);
  assert.doesNotMatch(serialized,/<at|useful detail|hidden|\]\(https:\/\/other/);
- assert.match(serialized,/pull\/1/);
+ assert.match(serialized,/\[Actions\]\(/);
+ assert.match(serialized,/\[PR #1\]\(https:\/\/github\.com\/kyriswu\/huahuo-server\/pull\/1\)/);
 });
 test('uses the checked commit author, with a shared title and no visible commit suffix',async()=>{
  const event=fixture();
@@ -26,7 +31,7 @@ test('uses the checked commit author, with a shared title and no visible commit 
  const data=await prepareNotification(event,reader(event,{commit}));
  const card=JSON.stringify(data.card);
  assert.equal(data.card.header.title.content,'花火 Server · 检查通过');
- assert.match(card,/提交人 original-author/);
+ assert.equal(metaValue(data,'提交人'),'original-author');
  assert.doesNotMatch(card,/aaaaaaa|部署状态|retry-operator|merge-operator|hidden@example.test/);
  assert.equal(data.sha,event.workflow_run.head_sha);
 });
@@ -35,13 +40,13 @@ test('uses a display name only from the exact commit and never guesses an author
  const event=fixture();
  const sha=event.workflow_run.head_sha;
  const data=await prepareNotification(event,reader(event,{commit:{sha,commit:{author:{name:'花火测试'}}}}));
- assert.match(JSON.stringify(data.card),/提交人 花火测试/);
+ assert.equal(metaValue(data,'提交人'),'花火测试');
  const mismatch=await prepareNotification(event,reader(event,{commit:{sha:'b'.repeat(40),author:{login:'other-commit'}}}));
- assert.match(JSON.stringify(mismatch.card),/提交人 未确认/);
+ assert.equal(metaValue(mismatch,'提交人'),'未确认');
  assert.doesNotMatch(JSON.stringify(mismatch.card),/other-commit/);
  event.workflow_run.head_commit={id:sha,author:{name:'已核验的提交人'}};
  const fallback=await prepareNotification(event,reader(event));
- assert.match(JSON.stringify(fallback.card),/提交人 已核验的提交人/);
+ assert.equal(metaValue(fallback,'提交人'),'已核验的提交人');
 });
 
 test('shows failed stage and job link for exact attempt',async()=>{
@@ -90,10 +95,27 @@ test('mixed workflows report only the validation result, even when deployment fa
   assert.equal(data.conclusion,'failure');
   const card = JSON.stringify(data.card);
   assert.match(card,/6 秒/);
-  assert.match(card,/提交人 verified-author/);
+  assert.equal(metaValue(data,'提交人'),'verified-author');
   assert.doesNotMatch(card,/aaaaaaa/);
   assert.doesNotMatch(card,/部署|Deployment-only error|job\/2|2 分 3 秒/);
  }
+});
+
+test('groups a checked workflow into labeled sections with responsive check metadata',async()=>{
+ const workflow = validationWorkflows[1];
+ const event = validationFixture(workflow,'success');
+ const validation = {id:12,name:workflow[4],conclusion:'success',
+  started_at:'2026-12-02T01:00:00Z',completed_at:'2026-12-02T01:00:56Z'};
+ const commit = {sha:event.workflow_run.head_sha,author:{login:'reviewed-author'}};
+ const data = await prepareNotification(event,reader(event,{jobs:[validation],commit}));
+ const sections = data.card.body.elements.filter(element=>element.tag==='markdown').map(element=>element.content);
+ assert.deepEqual(sections.slice(0,2),['**检查信息**','**检查详情**']);
+ assert.match(sections.at(-1),/^\[Actions\]\(/);
+ assert.ok(!sections.includes('**相关链接**'));
+ assert.equal(data.card.body.elements.find(element=>element.tag==='column_set').flex_mode,'stretch');
+ assert.equal(metaValue(data,'提交人'),'reviewed-author');
+ assert.equal(metaValue(data,'耗时'),'56 秒');
+ assert.match(JSON.stringify(data.card),/监控组件校验/);
 });
 
 test('validation failures point to the failed check, and skipped validation sends nothing',async()=>{
@@ -104,6 +126,7 @@ test('validation failures point to the failed check, and skipped validation send
  const base = reader(event,{jobs:[deployment,validation]});
  const data = await prepareNotification(event,base);
  assert.match(data.card.header.title.content,/检查失败$/);
+ assert.match(JSON.stringify(data.card),/\\*\\*失败位置\\*\\*/);
  assert.match(JSON.stringify(data.card),/代码规范检查/);
  assert.match(JSON.stringify(data.card),/job\/1/);
  assert.doesNotMatch(JSON.stringify(data.card),/Deploy to test|job\/2/);
