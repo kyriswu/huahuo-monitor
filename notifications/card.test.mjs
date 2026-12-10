@@ -269,6 +269,7 @@ for(const [base,head] of [['test','fix/h5-common-release-gate'],['main','refacto
   const data=await prepareNotification(event,reader(event,{pr:[pr]}));
   assert.equal(branchSubtitle(data),`origin/${base} <- origin/${head}`);
   assert.equal(data.card.header.text_tag_list[1].text.content,base);
+  assert.equal(data.card.header.text_tag_list[1].color,base === 'main' ? 'red' : 'blue');
   assert.match(JSON.stringify(data.card),/pull\/142/);
  });
 }
