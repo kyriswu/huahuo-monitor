@@ -1,6 +1,7 @@
 import {setTimeout as delay} from 'node:timers/promises';
 import {cardHeading, cardText, describeDuration, notificationHeader} from './card-layout.mjs';
 import {serverCiPath, serverCiWorkflow, serverReleasePath, serverReleaseWorkflow} from './github.mjs';
+import {changeSummarySection} from './change-summary.mjs';
 
 const server = 'kyriswu/huahuo-server';
 const serverId = 1415659399;
@@ -119,6 +120,7 @@ export function progressPayload(run, jobs, finished, sequence) {
  }).join('\n');
  const elements = [progressBanner(snapshot,template,elapsed,Array.isArray(jobs) || template==='green')];
  if (stages && !final) elements.push({tag:'hr'},{tag:'markdown',content:stages});
+ if (type==='ci' && !final) elements.push(...changeSummarySection(run));
  elements.push({tag:'hr'},...(finished?.card.body.elements ?? [{
   tag:'markdown',content:`[${type==='ci' ? 'Actions' : '部署记录'}](https://github.com/${server}/actions/runs/${run.id}/attempts/${run.run_attempt})`,
  }]));

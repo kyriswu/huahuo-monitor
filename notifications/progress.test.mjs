@@ -32,6 +32,15 @@ test('deployment uses a verified receipt rather than the allow-failure step', ()
  assert.equal(progressFrame(release,[gate,running]).percent,75);
 });
 
+test('shows the run change title in a running check card and omits it from deployment cards', () => {
+ const display_title='检查并测试服务端代码 · 新增报告导出状态';
+ const running=progressPayload({...ci,display_title},[job('Server code checks')],null,100);
+ assert.ok(running.card.body.elements.some(element=>element.content==='**本次变更**'));
+ assert.ok(running.card.body.elements.some(element=>element.text?.tag==='plain_text' && element.text.content==='新增报告导出状态'));
+ const deploying=progressPayload({...release,display_title},[job('核对测试发布条件','success'),job('部署到测试 K8s 集群')],null,101);
+ assert.ok(!deploying.card.body.elements.some(element=>element.content==='**本次变更**'));
+});
+
 test('the finished card keeps its existing result fields and renders the ring in the final color', () => {
  const details = [{tag:'markdown',content:'**验收结果** 公开 API 与 H5 检查通过'}];
  const data = {repository:repository.full_name, repositoryId:repository.id, runId:release.id,

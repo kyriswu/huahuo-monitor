@@ -18,18 +18,39 @@ function fieldValue(data, label) {
 function branchSubtitle(data) {
  return data.card.header.subtitle?.content?.replace(/^分支：/u,'');
 }
-test('keeps CI evidence and links without deployment or change-summary text',async()=>{
+test('keeps CI evidence and shows only the verified PR change summary as plain text',async()=>{
  const event=fixture();
  const pr=[{number:1,title:'<at id=all></at> [link](https://other.invalid)',body:'## Summary\n- useful detail\n## Tests\n- hidden',merged_at:'2026-12-02',merge_commit_sha:'a'.repeat(40),base:{ref:'test',repo:{full_name:repo}}}];
  const data=await prepareNotification(event,reader(event,{pr}));
  const serialized=JSON.stringify(data.card);
  assert.equal(data.runId,17);assert.equal(data.repositoryId,1415659399);
  assert.deepEqual(data.card.header.text_tag_list.map(tag=>[tag.text.content,tag.color]),[['huahuo-server','neutral'],['test','blue']]);
- assert.match(serialized,/花火服务端 · 检查通过/);assert.doesNotMatch(serialized,/部署状态|本次变更重点/);
+ assert.match(serialized,/花火服务端 · 检查通过/);assert.doesNotMatch(serialized,/部署状态/);
+ assert.equal(fieldValue(data,'本次变更'),'useful detail');
  assert.match(serialized,/2 分 3 秒/);
- assert.doesNotMatch(serialized,/<at|useful detail|hidden|\]\(https:\/\/other/);
+ assert.doesNotMatch(serialized,/<at|hidden|\]\(https:\/\/other/);
  assert.match(serialized,/\[Actions\]\(/);
  assert.match(serialized,/\[PR #1\]\(https:\/\/github\.com\/kyriswu\/huahuo-server\/pull\/1\)/);
+});
+
+test('uses the exact commit subject for direct pushes and never borrows a different revision',async()=>{
+ const event=fixture('failure');
+ const commit={sha:event.workflow_run.head_sha,commit:{message:'调整导出接口校验\n\n内部附注'}};
+ const exact=await prepareNotification(event,reader(event,{commit}));
+ assert.equal(fieldValue(exact,'本次变更'),'调整导出接口校验');
+ const different=await prepareNotification(event,reader(event,{commit:{...commit,sha:'b'.repeat(40)}}));
+ assert.equal(fieldValue(different,'本次变更'),undefined);
+});
+
+test('uses the original run title when the PR has moved to a newer revision',async()=>{
+ const event=fixture();
+ Object.assign(event.workflow_run,{event:'pull_request',head_branch:'codex/export',
+  display_title:'检查并测试服务端代码 · 调整现有导出状态'});
+ const pr=[{number:12,title:'新增后续功能',body:'## 改动\n- 不属于本次检查的后续功能',
+  base:{ref:'test',repo:{full_name:repo}},head:{ref:'codex/export',sha:'b'.repeat(40)}}];
+ const data=await prepareNotification(event,reader(event,{pr}));
+ assert.equal(fieldValue(data,'本次变更'),'调整现有导出状态');
+ assert.doesNotMatch(JSON.stringify(data.card),/后续功能/);
 });
 test('uses the checked commit author without printing the short Server SHA',async()=>{
  const event=fixture();
