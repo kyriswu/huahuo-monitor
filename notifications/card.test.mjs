@@ -6,7 +6,7 @@ function fixture(conclusion='success') {
  const run={id:17,run_attempt:2,workflow_id:418996786,name:'Server CI',path:'.github/workflows/release-smoke-check.yml',head_sha:'a'.repeat(40),status:'completed',conclusion,event:'push',head_branch:'test',repository:{full_name:repo,id:1415659399},head_commit:{message:'change title'},run_started_at:'2026-12-02T01:00:00Z',updated_at:'2026-12-02T01:02:03Z'};
  return {repository:{full_name:repo,id:1415659399,default_branch:'main'},workflow_run:run};
 }
-function reader(event, {pr=[],jobs=[],commit=null}={}) {return async path=>path.includes('/attempts/')&&!path.includes('/jobs')?event.workflow_run:path.startsWith('/commits/')?(path.includes('/pulls?')?pr:commit):{jobs};}
+function reader(event, {pr=[],jobs=[],commit=null,ciRuns=[]}={}) {return async path=>path.includes('/attempts/')&&!path.includes('/jobs')?event.workflow_run:path.startsWith('/commits/')?(path.includes('/pulls?')?pr:commit):path.startsWith('/actions/workflows/')?{workflow_runs:ciRuns}:{jobs};}
 function fieldValue(data, label) {
  const elements = data.card.body.elements;
  const heading = '**'+label+'**';
@@ -24,6 +24,7 @@ test('keeps CI evidence and links without deployment or change-summary text',asy
  const data=await prepareNotification(event,reader(event,{pr}));
  const serialized=JSON.stringify(data.card);
  assert.equal(data.runId,17);assert.equal(data.repositoryId,1415659399);
+ assert.deepEqual(data.card.header.text_tag_list.map(tag=>[tag.text.content,tag.color]),[['huahuo-server','neutral'],['test','blue']]);
  assert.match(serialized,/花火服务端 · 检查通过/);assert.doesNotMatch(serialized,/部署状态|本次变更重点/);
  assert.match(serialized,/2 分 3 秒/);
  assert.doesNotMatch(serialized,/<at|useful detail|hidden|\]\(https:\/\/other/);
@@ -262,11 +263,12 @@ function pullRequestFixture(base='test', head='fix/h5-common-release-gate') {
  Object.assign(event.workflow_run,{event:'pull_request',head_branch:head,pull_requests:[structuredClone(pr)]});
  return {event,pr};
 }
-for(const [base,head] of [['test','fix/h5-common-release-gate'],['main','refactor/unify-h5-release']]) {
+for(const [base,head] of [['test','fix/h5-common-release-gate'],['main','refactor/unify-h5-release'],['master','fix/check-card']]) {
  test(`PR CI shows its actual ${base} target before the source branch`,async()=>{
   const {event,pr}=pullRequestFixture(base,head);
   const data=await prepareNotification(event,reader(event,{pr:[pr]}));
   assert.equal(branchSubtitle(data),`origin/${base} <- origin/${head}`);
+  assert.equal(data.card.header.text_tag_list[1].text.content,base);
   assert.match(JSON.stringify(data.card),/pull\/142/);
  });
 }
@@ -322,11 +324,102 @@ test('reports each verified test release phase with its candidate and run link',
  ]) {
   const jobs = [{id: 1, conclusion: 'success', steps: [{name: step + ' · ' + sha, conclusion: 'success'}]}];
   const data = await prepareNotification(event, reader(event, {jobs}));
-  assert.equal(data.card.header.title.content, '花火服务端 · 测试环境 · ' + title);
+  assert.equal(data.card.header.title.content, '花火服务端 · ' + (template === 'green' ? '部署成功' : title));
   assert.equal(data.card.header.template, template);
-  assert.match(JSON.stringify(data.card), /提交 bbbbbbb/);
+  assert.equal(data.card.header.subtitle.content, '环境：测试环境');
+  assert.deepEqual(data.card.header.text_tag_list.map(tag=>tag.text.content), ['huahuo-server','test']);
+  assert.doesNotMatch(JSON.stringify(data.card), /提交 bbbbbbb/);
   assert.match(JSON.stringify(data.card), /runs\/17\/attempts\/2/);
  }
+});
+
+test('shows the recorded deployment window and changed roles with an exact candidate CI link', async () => {
+ const event = releaseFixture();
+ const sha = 'b'.repeat(40);
+ const ci = {...fixture().workflow_run,id:99,head_sha:sha,head_repository:event.repository};
+ const receipt = {name:'部署回执 · 1796904312:1796904440:admin,h5',conclusion:'success'};
+ const jobs = [{id:1,conclusion:'success',steps:[
+  {name:`发布成功 · ${sha}`,conclusion:'success'},
+  receipt,
+  {name:'Confirm the public test API after deploying',conclusion:'success'},
+  {name:'Confirm the public test H5 after deploying',conclusion:'success'},
+ ]}];
+ const data = await prepareNotification(event,reader(event,{jobs,ciRuns:[
+  {...ci,id:101,head_sha:event.workflow_run.head_sha}, {...ci,id:102,head_branch:'main'},
+  {...ci,id:103,head_repository:{id:31}}, ci,
+ ]}));
+ assert.equal(fieldValue(data,'部署完成时间（北京时间）'),'2026-12-10 20:07:20');
+ assert.equal(fieldValue(data,'部署耗时'),'2 分 8 秒');
+ assert.equal(fieldValue(data,'影响服务'),'管理后台 · H5');
+ assert.equal(fieldValue(data,'验收结果'),'公开 API 与 H5 检查通过');
+ assert.match(JSON.stringify(data.card),/\[对应检查\]\(https:\/\/github\.com\/kyriswu\/huahuo-server\/actions\/runs\/99\)/);
+});
+
+test('uses original timing on maintenance confirmation and only reports verified details', async () => {
+ const event = releaseFixture();
+ const sha = 'b'.repeat(40);
+ const phase = {name:`验收通过，发布成功 · ${sha}`,conclusion:'success'};
+ const receipt = {name:'部署回执 · 1796904312:1796904440:worker,api-server',conclusion:'success'};
+ const makeCard = (...steps) => prepareNotification(event,reader(event,{jobs:[{id:1,conclusion:'success',steps:[phase,...steps]}]}));
+ const confirmed = await makeCard(receipt);
+ assert.equal(fieldValue(confirmed,'影响服务'),'后台任务 · 服务端 API');
+ assert.equal(fieldValue(confirmed,'验收结果'),'负责人已确认后台发码、App 兑换和后台核销通过');
+ for (const records of [[{...receipt,conclusion:'skipped'}],[receipt,receipt],
+  [{...receipt,name:'部署回执 · 1796904440:1796904312:admin'}],[{...receipt,name:'部署回执 · 1796904312:1796904440:admin,admin'}]]) {
+  const invalid = await makeCard(...records);
+  assert.equal(fieldValue(invalid,'部署耗时'),undefined);
+  assert.doesNotMatch(JSON.stringify(invalid.card), /对应检查/);
+ }
+});
+
+test('keeps completed rollout facts and the CI link when external acceptance fails', async () => {
+ const event = releaseFixture('failure');
+ const sha = 'b'.repeat(40);
+ const ci = {...fixture().workflow_run,id:99,head_sha:sha,head_repository:event.repository};
+ const jobs = [{id:1,conclusion:'failure',steps:[
+  {name:`发布候选 · ${sha}`,conclusion:'success'},
+  {name:'部署回执 · 1796904312:1796904440:api-server',conclusion:'success'},
+  {name:'Confirm the public test API after deploying',conclusion:'failure'},
+ ]}];
+ const data = await prepareNotification(event,reader(event,{jobs,ciRuns:[ci]}));
+ assert.equal(data.card.header.template,'red');
+ assert.equal(fieldValue(data,'影响服务'),'服务端 API');
+ assert.equal(fieldValue(data,'验收结果'),'公开 API 检查未通过');
+ assert.match(JSON.stringify(data.card), /\/actions\/runs\/99/);
+});
+
+test('shows the independent voiceprint service and only its verified acceptance', async () => {
+ const event = releaseFixture();
+ const sha = 'b'.repeat(40);
+ const jobs = [{id:1,conclusion:'success',steps:[
+  {name:`发布成功 · ${sha}`,conclusion:'success'},
+  {name:'部署回执 · 1796904312:1796904440:voiceprint',conclusion:'success'},
+ ]}];
+ const data = await prepareNotification(event,reader(event,{jobs}));
+ assert.equal(fieldValue(data,'影响服务'),'声纹服务');
+ assert.equal(fieldValue(data,'验收结果'),'声纹服务启动与鉴权通过');
+});
+
+test('shows advisory service impact only on Server CI from its successful report', async () => {
+ const event = fixture();
+ const impact = name => [{id:21,name:'Release impact report',conclusion:'success',steps:[{name,conclusion:'success'}]}];
+ for (const [marker, label] of [
+  ['影响服务 · api-server,admin','服务端 API · 管理后台'],
+  ['影响服务 · worker:partial','后台任务（其余影响待确认）'],
+  ['影响服务 · none','未发现运行服务受影响'],
+  ['影响服务 · unknown','待确认'],
+  ['影响服务 · admin,admin','待确认'],
+ ]) {
+  const data = await prepareNotification(event,reader(event,{jobs:impact(marker)}));
+  assert.equal(fieldValue(data,'影响服务'),label);
+ }
+ const skipped = impact('影响服务 · admin');
+ skipped[0].steps[0].conclusion = 'skipped';
+ assert.equal(fieldValue(await prepareNotification(event,reader(event,{jobs:skipped})),'影响服务'),'待确认');
+ const {event: agent} = pullRequestFixture('main','fix/check-card');
+ agent.repository={full_name:'kyriswu/huahuo-agent',id:1427064230,default_branch:'main'};
+ Object.assign(agent.workflow_run,{repository:agent.repository,name:'Agent CI',path:'.github/workflows/agent-ci.yml'});
+ assert.equal(fieldValue(await prepareNotification(agent,reader(agent,{jobs:impact('影响服务 · admin')})),'影响服务'),undefined);
 });
 
 test('never reports a release as successful from skipped, conflicting or unavailable evidence', async () => {
