@@ -413,6 +413,29 @@ test('Server CI reports the check result independently of advisory service impac
  }
 });
 
+test('only successful Server test pushes can show the deployment progress hint', async () => {
+ const message = '代码检查通过，已开始部署，请稍候几分钟';
+ const event = fixture();
+ let count = 0;
+ const deploymentInProgress = async run => {
+  count++;
+  assert.equal(run.head_sha,event.workflow_run.head_sha);
+  return true;
+ };
+ const valid = await prepareNotification(event,reader(event),{deploymentInProgress});
+ assert.ok(JSON.stringify(valid.card).includes(message));
+ assert.equal(count,1);
+ const noRelease = await prepareNotification(event,reader(event),{deploymentInProgress:async()=>false});
+ assert.ok(!JSON.stringify(noRelease.card).includes(message));
+ const pull = pullRequestFixture('test','fix/check-card');
+ const request = await prepareNotification(pull.event,reader(pull.event),{deploymentInProgress});
+ assert.ok(!JSON.stringify(request.card).includes(message));
+ const failed = fixture('failure');
+ const failure = await prepareNotification(failed,reader(failed),{deploymentInProgress});
+ assert.ok(!JSON.stringify(failure.card).includes(message));
+ assert.equal(count,1);
+});
+
 test('waits for completed acceptance before showing affected services', async () => {
  const event = releaseFixture();
  const sha = 'b'.repeat(40);
