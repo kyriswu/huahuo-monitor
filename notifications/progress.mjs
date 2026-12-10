@@ -1,5 +1,5 @@
 import {setTimeout as delay} from 'node:timers/promises';
-import {cardHeading, cardText, describeDuration, notificationHeader} from './card-layout.mjs';
+import {cardText, describeDuration, notificationHeader} from './card-layout.mjs';
 import {serverCiPath, serverCiWorkflow, serverReleasePath, serverReleaseWorkflow} from './github.mjs';
 import {changeSummarySection} from './change-summary.mjs';
 
@@ -77,28 +77,38 @@ export function progressFrame(run, jobs, successful = run.status==='completed' &
 
 function ring(percent, caption, template) {
  const color = colors[template] ?? colors.blue;
- return {tag:'chart',height:'88px',preview:false,chart_spec:{
+ return {tag:'chart',height:'48px',preview:false,chart_spec:{
   type:'circularProgress',
-  padding:0,
+  padding:0,background:'transparent',
   data:{values:[{name:'进度',value:percent/100}]},
   valueField:'value',categoryField:'name',seriesField:'name',
-  radius:0.96,outerRadius:0.96,innerRadius:0.76,cornerRadius:6,
+  radius:0.94,outerRadius:0.94,innerRadius:0.76,cornerRadius:3,
   axes:[{orient:'angle',min:0,max:1,visible:false},{orient:'radius',visible:false}],
-  progress:{style:{fill:color}},track:{style:{fill:'#e8edf5'}},
+  progress:{style:{fill:color}},track:{style:{fill:'rgba(100,106,115,0.24)'}},
   tooltip:{visible:false},legends:{visible:false},
-  indicator:{visible:true,title:{visible:true,style:{text:caption,fill:color,fontSize:18,fontWeight:600}}},
+  indicator:{visible:true,fixed:true,trigger:'none',
+   title:{visible:true,style:{text:caption,fontSize:12,fontWeight:600}}},
  }};
 }
 
-function progressBanner(frame, template, elapsed, known) {
- const current = frame.rows.find(row=>row.status==='进行中') ?? frame.rows.find(row=>row.status==='待开始');
- const title = template==='green' ? '已完成' : template==='red' ? '已停止' : template==='grey' ? '已结束'
-  : template==='orange' ? '等待确认' : current ? current.label+' · '+current.status : '正在汇总结果';
- const description = elapsed ? '已用时 '+elapsed : known ? '' : '阶段进度待核对';
- const caption = known ? frame.percent+'%' : '—';
- return {tag:'column_set',flex_mode:'stretch',columns:[
-  {tag:'column',width:'weighted',weight:3,vertical_align:'center',elements:[cardHeading(title),...(description ? [cardText(description)] : [])]},
-  {tag:'column',width:'weighted',weight:1,vertical_align:'center',elements:[ring(frame.percent,caption,template)]},
+function escapeInline(text) {
+ const entities = {'&':'&amp;','<':'&lt;','>':'&gt;'};
+ return text.replace(/[&<>`*_\[\]~\\]/gu, character=>entities[character] ?? `&#${character.charCodeAt(0)};`);
+}
+
+function progressBanner(header, percent, caption) {
+ const {template,title,subtitle,text_tag_list:tags} = header;
+ const heading = [
+  `**<font color='${template}'>${escapeInline(title.content)}</font>**`,
+  ...tags.map(({color,text})=>`<text_tag color='${color}'>${escapeInline(text.content)}</text_tag>`),
+ ].join(' ');
+ // The native title component has no chart slot. The first body row supplies the visible title.
+ return {tag:'column_set',flex_mode:'none',background_style:template+'-50',columns:[
+  {tag:'column',width:'weighted',weight:1,vertical_align:'center',padding:'12px 0px 12px 12px',vertical_spacing:'4px',elements:[
+   {tag:'markdown',text_size:'heading',content:heading},
+   {tag:'div',text:{...subtitle,text_color:template}},
+  ]},
+  {tag:'column',width:'68px',vertical_align:'center',padding:'12px 16px 12px 0px',elements:[ring(percent,caption,template)]},
  ]};
 }
 
@@ -113,22 +123,32 @@ export function progressPayload(run, jobs, finished, sequence) {
  const branch = type==='deploy' ? 'test' : String(run.head_branch ?? '').replace(/[\p{Cc}\p{Cf}]/gu,' ').slice(0,120);
  const header = finished?.card.header ?? notificationHeader('blue', '花火服务端 · '+title,
   type==='deploy' ? '环境：测试环境' : '分支：'+branch,server,branch);
- const elapsed = final ? null : describeDuration(run.run_started_at,sequence);
- const stages = snapshot.rows.map(({label,status})=>{
-  const mark = {已通过:'✅',进行中:'🔵',失败:'❌',超时:'❌',已取消:'⚪',已跳过:'⚪',待开始:'⚪'}[status];
-  return mark+' '+label+' · '+status;
- }).join('\n');
- const elements = [progressBanner(snapshot,template,elapsed,Array.isArray(jobs) || template==='green')];
- if (stages && !final) elements.push({tag:'hr'},{tag:'markdown',content:stages});
- if (type==='ci' && !final) elements.push(...changeSummarySection(run));
- elements.push({tag:'hr'},...(finished?.card.body.elements ?? [{
-  tag:'markdown',content:`[${type==='ci' ? 'Actions' : '部署记录'}](https://github.com/${server}/actions/runs/${run.id}/attempts/${run.run_attempt})`,
- }]));
+ const caption = Array.isArray(jobs) || template==='green' ? snapshot.percent+'%' : '—';
+ const elements = [];
+ if (final) {
+  elements.push(...finished.card.body.elements);
+ } else {
+  const elapsed = describeDuration(run.run_started_at,sequence);
+  if (elapsed) elements.push(cardText('已用时 '+elapsed));
+  const stages = snapshot.rows.map(({label,status})=>{
+   const mark = {已通过:'✅',进行中:'🔵',失败:'❌',超时:'❌',已取消:'⚪',已跳过:'⚪',待开始:'⚪'}[status];
+   return mark+' '+label+' · '+status;
+  }).join('\n');
+  elements.push({tag:'markdown',content:stages});
+  if (type==='ci') elements.push(...changeSummarySection(run));
+  elements.push({tag:'hr'},{
+   tag:'markdown',content:`[${type==='ci' ? 'Actions' : '部署记录'}](https://github.com/${server}/actions/runs/${run.id}/attempts/${run.run_attempt})`,
+  });
+ }
+ const details = {tag:'column_set',flex_mode:'none',columns:[
+  {tag:'column',width:'weighted',weight:1,padding:'12px',vertical_spacing:'8px',elements},
+ ]};
  return {
   repository:server,repositoryId:serverId,runId:run.id,attempt:run.run_attempt,sha:run.head_sha,
   conclusion:finished?.conclusion ?? 'in_progress',
   progress:{sequence,percent:snapshot.percent,final},
-  card:{schema:'2.0',config:{update_multi:true},header,body:{vertical_spacing:'8px',elements}},
+  card:{schema:'2.0',config:{update_multi:true,summary:{content:header.title.content}},
+   header:{},body:{padding:'0px',vertical_spacing:'0px',elements:[progressBanner(header,snapshot.percent,caption),details]}},
  };
 }
 

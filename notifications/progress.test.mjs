@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
+import {notificationHeader} from './card-layout.mjs';
 import {serverCiPath, serverCiWorkflow, serverReleasePath, serverReleaseWorkflow} from './github.mjs';
 import {progressContext, progressFrame, progressPayload, watchProgress} from './progress.mjs';
 
@@ -34,33 +35,55 @@ test('deployment uses a verified receipt rather than the allow-failure step', ()
 
 test('shows the run change title in a running check card and omits it from deployment cards', () => {
  const display_title='检查并测试服务端代码 · 新增报告导出状态';
- const running=progressPayload({...ci,display_title},[job('Server code checks')],null,100);
- assert.ok(running.card.body.elements.some(element=>element.content==='**本次变更**'));
- assert.ok(running.card.body.elements.some(element=>element.text?.tag==='plain_text' && element.text.content==='新增报告导出状态'));
+ const running=progressPayload({...ci,display_title},[job('Server code checks','success')],null,100);
+ const [banner,details]=running.card.body.elements;
+ assert.equal(banner.background_style,'blue-50');
+ assert.equal(banner.columns[1].elements[0].chart_spec.indicator.title.style.text,'33%');
+ const checkDetails=details.columns[0].elements;
+ assert.ok(checkDetails.some(element=>element.content==='**本次变更**'));
+ assert.ok(checkDetails.some(element=>element.text?.tag==='plain_text' && element.text.content==='新增报告导出状态'));
  const deploying=progressPayload({...release,display_title},[job('核对测试发布条件','success'),job('部署到测试 K8s 集群')],null,101);
- assert.ok(!deploying.card.body.elements.some(element=>element.content==='**本次变更**'));
+ assert.ok(!deploying.card.body.elements[1].columns[0].elements.some(element=>element.content==='**本次变更**'));
 });
 
 test('the finished card keeps its existing result fields and renders the ring in the final color', () => {
  const details = [{tag:'markdown',content:'**验收结果** 公开 API 与 H5 检查通过'}];
+ const successHeader = notificationHeader('green','花火服务端 · 部署成功','环境：测试环境',repository.full_name,'test');
  const data = {repository:repository.full_name, repositoryId:repository.id, runId:release.id,
   attempt:release.run_attempt, sha:release.head_sha, conclusion:'success',
-  card:{schema:'2.0',header:{template:'green'},body:{elements:details}}};
+  card:{schema:'2.0',header:successHeader,body:{elements:details}}};
  const successful = progressPayload({...release,status:'completed',conclusion:'success'}, [], data, 73);
  assert.deepEqual(successful.progress,{sequence:73,percent:100,final:true});
  assert.equal(successful.card.config.update_multi,true);
- assert.equal(successful.card.header.template,'green');
- assert.deepEqual(successful.card.body.elements.slice(-1),details);
- assert.match(JSON.stringify(successful.card.body.elements[0]),/circularProgress.*100%/);
+ assert.equal(successful.card.config.summary.content,successHeader.title.content);
+ assert.deepEqual(successful.card.header,{});
+ const [banner,result] = successful.card.body.elements;
+ assert.equal(banner.background_style,'green-50');
+ assert.equal(successful.card.body.padding,'0px');
+ assert.deepEqual(result.columns[0].elements,details);
+ const [textColumn,ringColumn] = banner.columns;
+ assert.match(textColumn.elements[0].content,/部署成功.*huahuo-server.*test/u);
+ assert.equal(textColumn.elements[1].text.content,successHeader.subtitle.content);
+ assert.equal(ringColumn.width,'68px');
+ const [chart] = ringColumn.elements;
+ assert.equal(chart.height,'48px');
+ assert.equal(chart.chart_spec.background,'transparent');
+ assert.equal(chart.chart_spec.indicator.fixed,true);
+ assert.equal(chart.chart_spec.indicator.trigger,'none');
+ assert.equal(chart.chart_spec.indicator.title.style.text,'100%');
  const failureDetails = [{tag:'markdown',content:'**失败位置** 数据库和缓存检查 · [Actions](https://example.test/job)'}];
+ const failureHeader = notificationHeader('red','花火服务端 · 检查失败','分支：main',repository.full_name,'main');
  const failedData = {...data,conclusion:'failure',
-  card:{schema:'2.0',header:{template:'red'},body:{elements:failureDetails}}};
+  card:{schema:'2.0',header:failureHeader,body:{elements:failureDetails}}};
  const failed = progressPayload({...ci,status:'completed',conclusion:'failure'},
   [job('Server code checks','success'),job('PostgreSQL and Redis integration','failure')],failedData,74);
  assert.deepEqual(failed.progress,{sequence:74,percent:33,final:true});
- assert.equal(failed.card.header.template,'red');
- assert.match(JSON.stringify(failed.card.body.elements[0]),/circularProgress.*#d83838.*33%/);
- assert.deepEqual(failed.card.body.elements.slice(-1),failureDetails);
+ const [failedBanner,failedResult] = failed.card.body.elements;
+ assert.equal(failedBanner.background_style,'red-50');
+ const failedChart = failedBanner.columns[1].elements[0].chart_spec;
+ assert.equal(failedChart.progress.style.fill,'#d83838');
+ assert.equal(failedChart.indicator.title.style.text,'33%');
+ assert.deepEqual(failedResult.columns[0].elements,failureDetails);
 });
 
 test('watcher deduplicates unchanged progress and yields terminal delivery to the completion event', async () => {
