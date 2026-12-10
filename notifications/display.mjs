@@ -10,6 +10,7 @@ const steps=new Map([
  ['核对待发布的测试提交','核对本次要发布的版本'],
  ['Build on Node01 and release the digest to test ACK','构建镜像并部署到测试 K8s 集群'],
  ['Confirm the public test API after deploying','检查更新后的服务是否正常'],
+ ['Agent CI','代码与构建检查'],
  ['Server code checks','代码检查'],['PostgreSQL and Redis integration','数据库和缓存检查'],
  ['Test and build Auth','Auth 测试与构建'],
  ['Validate monitoring stack','监控组件校验'],

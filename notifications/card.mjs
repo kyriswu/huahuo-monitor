@@ -105,6 +105,19 @@ function commitAuthor(commit, run) {
  return names.find(name => name && !name.includes('@')) ?? '未确认';
 }
 
+function cardHeading(title) {
+ return {tag:'markdown',content:'**'+title+'**'};
+}
+
+function cardText(content) {
+ return {tag:'div',text:{tag:'plain_text',content}};
+}
+
+function metadataColumn(label, value) {
+ return {tag:'column',width:'weighted',weight:1,vertical_align:'top',
+  elements:[cardHeading(label),cardText(value)]};
+}
+
 export async function prepareNotification(event, read) {
  const repository = event.repository?.full_name;
  const run = event.workflow_run;
@@ -163,29 +176,37 @@ export async function prepareNotification(event, read) {
  const job = failedJob || check;
  const runUrl = github + '/actions/runs/' + run.id;
  const detailUrl = job ? runUrl + '/job/' + job.id : runUrl + '/attempts/' + run.run_attempt;
- const detailLabel = failedJob ? '查看失败详情' : '查看检查记录';
- const links = ['[' + detailLabel + '](' + detailUrl + ')'];
- if (pr) links.push('[查看代码变更 #' + pr.number + '](' + github + '/pull/' + pr.number + ')');
+ const links = ['[Actions](' + detailUrl + ')'];
+ if (pr) links.push('[PR #' + pr.number + '](' + github + '/pull/' + pr.number + ')');
 
  const duration = check ? describeDuration(check.started_at,check.completed_at) : describeDuration(verified.run_started_at,verified.updated_at);
- const summary = ['提交人 ' + commitAuthor(commit,verified)];
- if (repository === serverRepo) summary.push('提交 ' + run.head_sha.slice(0, 7));
- if (duration) summary.push('耗时 ' + duration);
- if (run.run_attempt > 1) summary.push('第 ' + run.run_attempt + ' 次运行');
- const elements = [{tag:'div',text:{tag:'plain_text',content:summary.join(' · ')}}];
- if (check) elements.push({tag:'div',text:{tag:'plain_text',content:displayText(check.name)}});
- if (failedJob) {
-  const step = Array.isArray(failedJob.steps) ? failedJob.steps.find(step=>failures.has(step?.conclusion)) : null;
-  const labels = [failedJob.name,step?.name].map(name=>displayText(singleLine(name))).filter(Boolean);
-  elements.push({tag:'div',text:{tag:'plain_text',content:'失败位置  ' + labels.join(' / ')}});
+ const columns = [metadataColumn('提交人',commitAuthor(commit,verified))];
+ if (duration) columns.push(metadataColumn('耗时',duration));
+ if (repository === serverRepo) columns.push(metadataColumn('提交',run.head_sha.slice(0, 7)));
+ const elements = [
+  cardHeading('检查信息'),
+  {tag:'column_set',flex_mode:'stretch',columns},
+ ];
+ if (run.run_attempt > 1) elements.push(cardText('第 ' + run.run_attempt + ' 次运行'));
+
+ const checkNames = check ? [check.name] : jobs.map(job=>job?.name)
+  .filter(name=>['Server code checks','PostgreSQL and Redis integration','Agent CI'].includes(name));
+ if (checkNames.length || failedJob) {
+  elements.push({tag:'hr'},cardHeading('检查详情'));
+  if (checkNames.length) elements.push(cardText([...new Set(checkNames.map(displayText))].join(' · ')));
+  if (failedJob) {
+   const step = Array.isArray(failedJob.steps) ? failedJob.steps.find(step=>failures.has(step?.conclusion)) : null;
+   const labels = [failedJob.name,step?.name].map(name=>displayText(singleLine(name))).filter(Boolean);
+   elements.push(cardHeading('失败位置'),cardText(labels.join(' / ')));
+  }
  }
- elements.push({tag:'markdown',content:links.join(' · ')});
+ elements.push({tag:'hr'},{tag:'markdown',content:links.join(' · ')});
 
  const status = passed ? '通过' : displayResult(conclusion);
  const subject = verified.name === smokeWorkflow ? '部署后 API 验证' : '检查';
  const card = {schema:'2.0',header:{template:passed?'green':conclusion==='cancelled'?'grey':'red',
   title:{tag:'plain_text',content:config.label + ' · ' + subject + status},
-  subtitle:{tag:'plain_text',content:'分支：' + branchText}},body:{elements}};
+  subtitle:{tag:'plain_text',content:'分支：' + branchText}},body:{vertical_spacing:'8px',elements}};
  return notification(run, repository, config, card);
 }
 
