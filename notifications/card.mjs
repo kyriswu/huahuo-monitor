@@ -3,7 +3,6 @@ import {displayText,displayResult} from './display.mjs';
 import {serverReleaseCard} from './server-release.mjs';
 import {serverCiWorkflow, serverCiPath} from './github.mjs';
 import {cardField, cardHeading, cardText, describeDuration, metadataColumn, notificationHeader} from './card-layout.mjs';
-import {describeServerServices} from './server-services.mjs';
 const serverRepo = 'kyriswu/huahuo-server';
 // A run with run-name can expose the title as name in the GitHub run API.
 const smokeWorkflow = 418998333;
@@ -101,20 +100,6 @@ function commitAuthor(commit, run) {
  return names.find(name => name && !name.includes('@')) ?? '未确认';
 }
 
-function serverImpact(details, jobs) {
- if ((details?.total_count ?? jobs.length) !== jobs.length) return '待确认';
- const reports = jobs.filter(job=>job.name === 'Release impact report' && job.conclusion === 'success');
- const steps = reports.length === 1 ? reports[0].steps : null;
- const markers = Array.isArray(steps) ? steps.filter(step=>step.conclusion === 'success' && step.name?.startsWith('影响服务 · ')) : [];
- if (markers.length !== 1) return '待确认';
- const scope = markers[0].name.slice('影响服务 · '.length);
- if (scope === 'none') return '未发现运行服务受影响';
- const partial = scope.endsWith(':partial');
- const services = describeServerServices(partial ? scope.slice(0,-8) : scope);
- if (!services) return '待确认';
- return partial ? services + '（其余影响待确认）' : services;
-}
-
 export async function prepareNotification(event, read) {
  const repository = event.repository?.full_name;
  const run = event.workflow_run;
@@ -182,10 +167,6 @@ export async function prepareNotification(event, read) {
  if (duration) columns.push(metadataColumn('耗时',duration));
  if (run.run_attempt > 1) columns.push(metadataColumn('运行次数','第 ' + run.run_attempt + ' 次'));
  const elements = [{tag:'column_set',flex_mode:'stretch',columns}];
- if (repository === serverRepo && verified.workflow_id === serverCiWorkflow) {
-  elements.push({tag:'hr'},...cardField('影响服务',serverImpact(details,jobs)));
- }
-
  const checkNames = check ? [check.name] : jobs.map(job=>job?.name)
   .filter(name=>['Server code checks','PostgreSQL and Redis integration','Agent CI'].includes(name));
  if (checkNames.length || failedJob) {

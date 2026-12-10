@@ -20,7 +20,7 @@ function readDeployment(steps) {
   return {finished, duration:describeDuration(Number(start) * 1000,finished), services, voiceprint:roles === 'voiceprint'};
 }
 
-function deploymentFields(deployment) {
+function deploymentTiming(deployment) {
   if (!deployment) return [];
   return [
     {tag:'column_set',flex_mode:'stretch',columns:[
@@ -28,7 +28,6 @@ function deploymentFields(deployment) {
       metadataColumn('部署耗时',deployment.duration),
     ]},
     {tag:'hr'},
-    ...cardField('影响服务',deployment.services),
   ];
 }
 
@@ -69,7 +68,7 @@ export async function serverReleaseCard(run, repository, label, read) {
       const location = [failedJob.name, step?.name].filter(name => typeof name === 'string')
         .map(name => displayText(name.split(/[\r\n]/u, 1)[0]).slice(0, 160)).join(' / ');
       if (sha && successfulSteps(failedJob).some(item => candidate.exec(item.name)?.[1] === sha)) {
-        elements.push(...deploymentFields(readDeployment(successfulSteps(failedJob))));
+        elements.push(...deploymentTiming(readDeployment(successfulSteps(failedJob))));
       }
       if (step?.name === 'Confirm the public test API after deploying') elements.push(...cardField('验收结果', '公开 API 检查未通过'));
       if (step?.name === 'Confirm the public test H5 after deploying') elements.push(...cardField('验收结果', '公开 H5 检查未通过'));
@@ -85,10 +84,12 @@ export async function serverReleaseCard(run, repository, label, read) {
       '验收通过，发布成功': '部署成功',
       '发布成功': '部署成功',
     }[status];
-    template = status.endsWith('发布成功') ? 'green' : 'orange';
+    const published = status.endsWith('发布成功');
+    template = published ? 'green' : 'orange';
     if (status !== '等待维护窗口') {
       const deployment = readDeployment(steps);
-      elements.push(...deploymentFields(deployment));
+      elements.push(...deploymentTiming(deployment));
+      if (published && deployment) elements.push(...cardField('影响服务',deployment.services));
       const acceptance = acceptanceCheck(status, steps, deployment);
       if (acceptance) elements.push(...cardField('验收结果', acceptance));
     }
