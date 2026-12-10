@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {prepareNotification} from './card.mjs';
 const repo='kyriswu/huahuo-server';
 function fixture(conclusion='success') {
- const run={id:17,run_attempt:2,name:'Server CI',path:'.github/workflows/release-smoke-check.yml',head_sha:'a'.repeat(40),status:'completed',conclusion,event:'push',head_branch:'test',repository:{full_name:repo,id:1415659399},head_commit:{message:'change title'},run_started_at:'2026-12-02T01:00:00Z',updated_at:'2026-12-02T01:02:03Z'};
+ const run={id:17,run_attempt:2,workflow_id:418996786,name:'Server CI',path:'.github/workflows/release-smoke-check.yml',head_sha:'a'.repeat(40),status:'completed',conclusion,event:'push',head_branch:'test',repository:{full_name:repo,id:1415659399},head_commit:{message:'change title'},run_started_at:'2026-12-02T01:00:00Z',updated_at:'2026-12-02T01:02:03Z'};
  return {repository:{full_name:repo,id:1415659399,default_branch:'main'},workflow_run:run};
 }
 function reader(event, {pr=[],jobs=[],commit=null}={}) {return async path=>path.includes('/attempts/')&&!path.includes('/jobs')?event.workflow_run:path.startsWith('/commits/')?(path.includes('/pulls?')?pr:commit):{jobs};}
@@ -64,13 +64,23 @@ test('shows failed stage and job link for exact attempt',async()=>{
 });
 test('includes cancelled runs but rejects foreign repository, unexpected workflow and changed provenance',async()=>{
  let event=fixture('cancelled');assert.equal((await prepareNotification(event,reader(event))).conclusion,'cancelled');
- for(const patch of [{repository:{full_name:'other/huahuo-server',id:1415659399}}, {name:'Notify Auth'}, {head_sha:'invalid'}, {run_attempt:0}]){
+ for(const patch of [{repository:{full_name:'other/huahuo-server',id:1415659399}}, {workflow_id:999}, {head_sha:'invalid'}, {run_attempt:0}]){
   event=fixture();Object.assign(event.workflow_run,patch);
   await assert.rejects(()=>prepareNotification(event,reader(event)));
  }
  event=fixture();const other=fixture();other.workflow_run.head_sha='b'.repeat(40);
  await assert.rejects(()=>prepareNotification(event,reader(other)));
 });
+test('recognizes Server CI when the run API uses the display title as its name', async () => {
+ const event = fixture();
+ const verified = fixture();
+ verified.workflow_run.name = '检查并测试服务端代码 · Merge pull request #178';
+ const data = await prepareNotification(event, reader(verified));
+ assert.match(data.card.header.title.content, /检查通过$/);
+ event.workflow_run.head_branch = verified.workflow_run.head_branch = 'main';
+ assert.equal(await prepareNotification(event, reader(verified)), null);
+});
+
 test('normalizes the documented workflow path ref suffix',async()=>{
  const event=fixture();event.workflow_run.path+='@main';
  const verified=fixture();
@@ -295,7 +305,7 @@ test('uses the actual merged main PR direction for workflows that notify main pu
 function releaseFixture(conclusion = 'success') {
  const event = fixture(conclusion);
  Object.assign(event.workflow_run, {
-  name: '发布到测试环境', path: '.github/workflows/test-server-release.yml',
+  workflow_id: 419017189, name: 'Test ACK maintenance ' + 'b'.repeat(40), path: '.github/workflows/test-server-release.yml',
   event: 'workflow_dispatch', head_branch: 'main', head_repository: event.repository,
  });
  return event;
@@ -343,10 +353,10 @@ test('never reports a release as successful from skipped, conflicting or unavail
  assert.match(JSON.stringify(data.card), /\/job\/2/);
 });
 
-test('accepts only the named release workflow run from main of the same repository', async () => {
+test('accepts only the expected release workflow ID and path from main of the same repository', async () => {
  for (const patch of [
   {head_branch: 'test'}, {head_repository: {id: 100}}, {event: 'pull_request'},
-  {path: '.github/workflows/unrelated.yml'}, {name: 'Test server release'},
+  {path: '.github/workflows/unrelated.yml'}, {workflow_id: 418996786},
  ]) {
   const event = releaseFixture();
   Object.assign(event.workflow_run, patch);
@@ -357,7 +367,7 @@ test('accepts only the named release workflow run from main of the same reposito
 test('labels post-deployment API verification as a check', async () => {
  const event = fixture();
  Object.assign(event.workflow_run, {
-  name: '验证部署后的 API', path: '.github/workflows/release-smoke.yml',
+  workflow_id: 418998333, name: '验证部署后的 API', path: '.github/workflows/release-smoke.yml',
  });
  const data = await prepareNotification(event, reader(event));
  assert.match(data.card.header.title.content, /部署后 API 验证通过$/);
