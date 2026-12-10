@@ -11,6 +11,10 @@ const steps=new Map([
  ['Build on Node01 and release the digest to test ACK','构建镜像并部署到测试 K8s 集群'],
  ['Confirm the public test API after deploying','检查更新后的服务是否正常'],
  ['Server code checks','代码检查'],['PostgreSQL and Redis integration','数据库和缓存检查'],
+ ['Test and build Auth','Auth 测试与构建'],
+ ['Validate monitoring stack','监控组件校验'],
+ ['Validate Docling CPU','Docling CPU 校验'],
+ ['Validate API and image configuration','API 与镜像配置检查'],
  ['Lint','代码规范检查'],['ESLint','检查代码格式'],
  ['Typecheck','检查代码类型'],['Build','构建程序'],
  ['Set up job','准备运行环境'],['Complete job','结束本次检查'],
@@ -31,23 +35,4 @@ export function displayText(value) {
 }
 export function displayResult(value) {
  return ({success:'成功',failure:'失败',cancelled:'已取消',timed_out:'超时',action_required:'需要处理',neutral:'请核对',skipped:'未执行',stale:'已过期',startup_failure:'启动失败'})[value]??'结果待核对';
-}
-export function displayFailure(logs) {
- if(typeof logs!=='string'||Buffer.byteLength(logs)>2*1024*1024)return null;
- const reasons={
-  TEST_RELEASE_MERGED_PR_REQUIRED:'这次更新没有对应的合并记录，发布已停止。',
-  TEST_RELEASE_PLAN_UPDATE_REQUIRED:'缺少本次更新的发布清单，发布已停止。',
-  TEST_RELEASE_PREREQUISITES_REQUIRED:'本次更新还有前置条件未完成。',
-  TEST_RELEASE_SOURCE_NOT_VERIFIED:'待发布的版本未通过一致性检查，发布已停止。',
-  TEST_RELEASE_FILE_LIST_INCOMPLETE:'未能读全这次变更的文件清单，发布已停止。',
-  TEST_RELEASE_VOICEPRINT_CI_FAILED:'声纹服务的代码检查没有通过。',
-  TEST_RELEASE_VOICEPRINT_CI_PENDING:'声纹服务的代码检查尚未完成。',
-  TEST_RELEASE_TRIGGER_FAILED:'获取或核对发布信息失败，请查看运行记录。',
- };
- for(const line of logs.split('\n')) {
-  const match=/^\d{4}-\d{2}-\d{2}T[\d:.]+Z (\{.*\})\r?$/u.exec(line);
-  if(!match)continue;
-  try{const row=JSON.parse(match[1]);if(row.status==='failed'&&Object.hasOwn(reasons,row.code))return reasons[row.code];}catch{}
- }
- return null;
 }
