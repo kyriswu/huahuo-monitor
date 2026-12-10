@@ -38,6 +38,29 @@ class SenderTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 sender.decode_payload(encoded)
 
+    def test_deployment_card_is_brief_and_has_its_own_receipt_key(self):
+        data = dict(sha='a' * 40, attempt='b23456', status='success',
+                    finishedAt=1796860800, seconds=69, services=['api-server', 'admin'], stage='record')
+        card, key = sender.deployment_notice(json.dumps(data).encode())
+        self.assertEqual(key, 'deployment:1415659399:test:' + 'a' * 40 + ':b23456')
+        self.assertEqual(card['header']['title']['content'], '花火 Server · 测试部署成功')
+        body = json.dumps(card, ensure_ascii=False)
+        for text in ('test', 'aaaaaaa', 'API、管理后台', '1 分 9 秒', 'https://github.com/kyriswu/huahuo-server/commit/'):
+            self.assertIn(text, body)
+        self.assertNotIn('Node01', body)
+
+    def test_deployment_notice_rejects_unbounded_or_unrecognized_fields(self):
+        data = dict(sha='a' * 40, attempt='b23456', status='failure',
+                    finishedAt=1796860800, seconds=69, services=['worker'], stage='verify')
+        card, key = sender.deployment_notice(json.dumps(data).encode())
+        self.assertEqual(card['header']['title']['content'], '花火 Server · 测试部署失败')
+        self.assertIn('涉及服务', json.dumps(card, ensure_ascii=False))
+        for patch in ({'services': ['other']}, {'services': ['worker', 'worker']},
+                      {'status': 'skipped'}, {'seconds': -1}, {'seconds': True}, {'sha': 'main'},
+                      {'stage': 'unknown'}, {'attempt': 'bad'}, {'endpoint': 'unexpected'}):
+            with self.subTest(patch=patch), self.assertRaises(ValueError):
+                sender.deployment_notice(json.dumps(data | patch).encode())
+
     def test_tail_is_never_interpreted_as_shell_even_when_exec_fails(self):
         with tempfile.TemporaryDirectory() as tmp:
             marker = pathlib.Path(tmp) / 'injected'

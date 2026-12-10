@@ -32,7 +32,7 @@ async function main() {
  if(event.repository?.full_name!==env.GITHUB_REPOSITORY)throw Error('NOTIFICATION_CONTEXT_INVALID');
  const read=githubReader(env.GITHUB_REPOSITORY,env.GH_TOKEN);
  const data=await prepareNotification(event,read);
- if(!data){console.log('NOTIFICATION_HANDLED_BY_RELEASE_RESULT');return;}
+ if(!data){console.log('NOTIFICATION_NO_CHECK_RESULT');return;}
  const encoded=Buffer.from(JSON.stringify(data)).toString('base64url');
  const command=env.AUTH_NOTIFY_COMMAND_ID;
  const response=cloud(invokeArgs(encoded,command,env.GITHUB_RUN_ID,env.GITHUB_RUN_ATTEMPT));
