@@ -1,15 +1,14 @@
 import {parseSourceMessage,sourceRef} from './local-source.mjs';
 import {displayText,displayResult} from './display.mjs';
 import {serverReleaseCard} from './server-release.mjs';
-import {serverCiWorkflow, serverCiPath} from './github.mjs';
+import {serverCiWorkflow, serverCiPath, serverReleaseWorkflow, serverReleasePath} from './github.mjs';
 import {cardField, cardHeading, cardText, describeDuration, metadataColumn, notificationHeader} from './card-layout.mjs';
 const serverRepo = 'kyriswu/huahuo-server';
 // A run with run-name can expose the title as name in the GitHub run API.
 const smokeWorkflow = 418998333;
-const releaseWorkflow = 419017189;
 const serverWorkflows = new Map([
  [serverCiWorkflow, serverCiPath],
- [releaseWorkflow, '.github/workflows/test-server-release.yml'],
+ [serverReleaseWorkflow, serverReleasePath],
  [smokeWorkflow, '.github/workflows/release-smoke.yml'],
 ]);
 // Shared formatter. Only GitHub API data from the default-branch workflow is used.
@@ -100,7 +99,7 @@ function commitAuthor(commit, run) {
  return names.find(name => name && !name.includes('@')) ?? '未确认';
 }
 
-export async function prepareNotification(event, read) {
+export async function prepareNotification(event, read, {deploymentInProgress}={}) {
  const repository = event.repository?.full_name;
  const run = event.workflow_run;
  validateRun(run, repository);
@@ -114,7 +113,7 @@ export async function prepareNotification(event, read) {
  }
 
  const pullRequestRun = ['pull_request','pull_request_target'].includes(verified.event);
- if (repository === serverRepo && verified.workflow_id === releaseWorkflow) {
+ if (repository === serverRepo && verified.workflow_id === serverReleaseWorkflow) {
   if (verified.head_branch !== 'main' || verified.head_repository?.id !== config.id ||
    !['workflow_run','workflow_dispatch'].includes(verified.event)) throw Error('NOTIFICATION_EVENT_INVALID');
   const card = await serverReleaseCard(verified, repository, config.label, read);
@@ -137,6 +136,8 @@ export async function prepareNotification(event, read) {
  const passed = conclusion === 'success';
  const displayBranch = singleLine(run.head_branch);
  const testUpdate = displayBranch === 'test' && run.event === 'push';
+ const deploymentHint = passed && testUpdate && repository === serverRepo && verified.workflow_id === serverCiWorkflow
+  ? deploymentInProgress?.(verified,read) : null;
  const [prs, commit] = await Promise.all([
   read('/commits/' + run.head_sha + '/pulls?per_page=100').catch(()=>null),
   read('/commits/' + run.head_sha).catch(()=>null),
@@ -178,6 +179,7 @@ export async function prepareNotification(event, read) {
    elements.push(...cardField('失败位置',labels.join(' / ')));
   }
  }
+ if (await deploymentHint) elements.push(cardText('代码检查通过，已开始部署，请稍候几分钟'));
  elements.push({tag:'hr'},{tag:'markdown',content:links.join(' · ')});
 
  const status = passed ? '通过' : displayResult(conclusion);

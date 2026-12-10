@@ -2,7 +2,7 @@ import {execFileSync} from 'node:child_process';
 import {readFile,appendFile} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
 import {prepareNotification} from './card.mjs';
-import {githubReader} from './github.mjs';
+import {githubReader,waitForTestDeployment} from './github.mjs';
 const instance='i-2zeaydxol26pp3dxg1ak';
 const region=['--region','cn-beijing','--RegionId','cn-beijing'];
 export function invokeArgs(payload,command,runId,attempt) {
@@ -31,7 +31,7 @@ async function main() {
  const event=JSON.parse(await readFile(env.GITHUB_EVENT_PATH,'utf8'));
  if(event.repository?.full_name!==env.GITHUB_REPOSITORY)throw Error('NOTIFICATION_CONTEXT_INVALID');
  const read=githubReader(env.GITHUB_REPOSITORY,env.GH_TOKEN);
- const data=await prepareNotification(event,read);
+ const data=await prepareNotification(event,read,{deploymentInProgress:waitForTestDeployment});
  if(!data){console.log('NOTIFICATION_NO_CHECK_RESULT');return;}
  const encoded=Buffer.from(JSON.stringify(data)).toString('base64url');
  const command=env.AUTH_NOTIFY_COMMAND_ID;
