@@ -7,9 +7,13 @@ function fixture(conclusion='success') {
  return {repository:{full_name:repo,id:1415659399,default_branch:'main'},workflow_run:run};
 }
 function reader(event, {pr=[],jobs=[],commit=null}={}) {return async path=>path.includes('/attempts/')&&!path.includes('/jobs')?event.workflow_run:path.startsWith('/commits/')?(path.includes('/pulls?')?pr:commit):{jobs};}
-function metaValue(data, label) {
- const grid = data.card.body.elements.find(element=>element.tag==='column_set');
- return grid?.columns.find(column=>column.elements[0].content==='**'+label+'**')?.elements[1].text.content;
+function fieldValue(data, label) {
+ const elements = data.card.body.elements;
+ const heading = '**'+label+'**';
+ const index = elements.findIndex(element=>element.tag==='markdown' && element.content===heading);
+ if (index >= 0) return elements[index+1].text.content;
+ const grid = elements.find(element=>element.tag==='column_set');
+ return grid?.columns.find(column=>column.elements[0].content===heading)?.elements[1].text.content;
 }
 test('keeps CI evidence and links without deployment or change-summary text',async()=>{
  const event=fixture();
@@ -31,8 +35,8 @@ test('uses the checked commit author and shows the short Server SHA',async()=>{
  const data=await prepareNotification(event,reader(event,{commit}));
  const card=JSON.stringify(data.card);
  assert.equal(data.card.header.title.content,'花火服务端 · 检查通过');
- assert.equal(metaValue(data,'提交人'),'original-author');
- assert.equal(metaValue(data,'提交'),'aaaaaaa');
+ assert.equal(fieldValue(data,'提交人'),'original-author');
+ assert.equal(fieldValue(data,'提交'),'aaaaaaa');
  assert.doesNotMatch(card,/部署状态|retry-operator|merge-operator|hidden@example.test/);
  assert.equal(data.sha,event.workflow_run.head_sha);
 });
@@ -41,13 +45,13 @@ test('uses a display name only from the exact commit and never guesses an author
  const event=fixture();
  const sha=event.workflow_run.head_sha;
  const data=await prepareNotification(event,reader(event,{commit:{sha,commit:{author:{name:'花火测试'}}}}));
- assert.equal(metaValue(data,'提交人'),'花火测试');
+ assert.equal(fieldValue(data,'提交人'),'花火测试');
  const mismatch=await prepareNotification(event,reader(event,{commit:{sha:'b'.repeat(40),author:{login:'other-commit'}}}));
- assert.equal(metaValue(mismatch,'提交人'),'未确认');
+ assert.equal(fieldValue(mismatch,'提交人'),'未确认');
  assert.doesNotMatch(JSON.stringify(mismatch.card),/other-commit/);
  event.workflow_run.head_commit={id:sha,author:{name:'已核验的提交人'}};
  const fallback=await prepareNotification(event,reader(event));
- assert.equal(metaValue(fallback,'提交人'),'已核验的提交人');
+ assert.equal(fieldValue(fallback,'提交人'),'已核验的提交人');
 });
 
 test('shows failed stage and job link for exact attempt',async()=>{
@@ -96,7 +100,7 @@ test('mixed workflows report only the validation result, even when deployment fa
   assert.equal(data.conclusion,'failure');
   const card = JSON.stringify(data.card);
   assert.match(card,/6 秒/);
-  assert.equal(metaValue(data,'提交人'),'verified-author');
+  assert.equal(fieldValue(data,'提交人'),'verified-author');
   assert.doesNotMatch(card,/aaaaaaa/);
   assert.doesNotMatch(card,/部署|Deployment-only error|job\/2|2 分 3 秒/);
  }
@@ -110,12 +114,15 @@ test('groups a checked workflow into labeled sections with responsive check meta
  const commit = {sha:event.workflow_run.head_sha,author:{login:'reviewed-author'}};
  const data = await prepareNotification(event,reader(event,{jobs:[validation],commit}));
  const sections = data.card.body.elements.filter(element=>element.tag==='markdown').map(element=>element.content);
- assert.deepEqual(sections.slice(0,2),['**检查信息**','**检查详情**']);
+ assert.deepEqual(sections.slice(0,4),['**检查信息**','**分支**','**检查详情**','**检查项目**']);
+ assert.equal(fieldValue(data,'分支'),'main');
+ assert.equal(fieldValue(data,'检查项目'),'监控组件校验');
+ assert.equal(fieldValue(data,'运行次数'),'第 2 次');
  assert.match(sections.at(-1),/^\[Actions\]\(/);
  assert.ok(!sections.includes('**相关链接**'));
  assert.equal(data.card.body.elements.find(element=>element.tag==='column_set').flex_mode,'stretch');
- assert.equal(metaValue(data,'提交人'),'reviewed-author');
- assert.equal(metaValue(data,'耗时'),'56 秒');
+ assert.equal(fieldValue(data,'提交人'),'reviewed-author');
+ assert.equal(fieldValue(data,'耗时'),'56 秒');
  assert.match(JSON.stringify(data.card),/监控组件校验/);
 });
 
@@ -162,35 +169,35 @@ test('shows the source branch for an exact merged test CI commit',async()=>{
  const pr=[{number:124,title:'login update',merged_at:'2026-12-07',merge_commit_sha:event.workflow_run.head_sha,
   base:{ref:'test',repo:{full_name:repo}},head:{ref:'codex/update_Login_code'}}];
  const data=await prepareNotification(event,reader(event,{pr}));
- assert.equal(data.card.header.subtitle.content,'分支：origin/test <- origin/codex/update_Login_code');
+ assert.equal(fieldValue(data,'分支'),'origin/test <- origin/codex/update_Login_code');
 });
 test('does not invent a local/test source when no provenance exists or PR lookup fails',async()=>{
  const event=fixture();
- assert.equal((await prepareNotification(event,reader(event))).card.header.subtitle.content,'分支：origin/test <- 来源未记录');
+ assert.equal(fieldValue(await prepareNotification(event,reader(event)),'分支'),'origin/test <- 来源未记录');
  const fallback=reader(event);
  const data=await prepareNotification(event,async path=>{if(path.startsWith('/commits/'))throw Error('offline');return fallback(path);});
- assert.equal(data.card.header.subtitle.content,'分支：origin/test <- 来源未确认');
+ assert.equal(fieldValue(data,'分支'),'origin/test <- 来源未确认');
 });
 test('keeps the local source branch when a local merge is pushed to origin test',async()=>{
  const event=fixture();
  const commit={sha:event.workflow_run.head_sha,parents:[{sha:'b'.repeat(40)},{sha:'c'.repeat(40)}],
   commit:{message:"Merge branch 'codex/update_Login_code' into test"}};
  const data=await prepareNotification(event,reader(event,{commit}));
- assert.equal(data.card.header.subtitle.content,'分支：origin/test <- local/codex/update_Login_code');
+ assert.equal(fieldValue(data,'分支'),'origin/test <- local/codex/update_Login_code');
 });
 test('keeps the remote endpoint for a locally pushed remote-tracking merge',async()=>{
  const event=fixture();
  const commit={sha:event.workflow_run.head_sha,parents:[{sha:'b'.repeat(40)},{sha:'c'.repeat(40)}],
   commit:{message:"Merge remote-tracking branch 'origin/codex/update_Login_code' into test"}};
  const data=await prepareNotification(event,reader(event,{commit}));
- assert.equal(data.card.header.subtitle.content,'分支：origin/test <- origin/codex/update_Login_code');
+ assert.equal(fieldValue(data,'分支'),'origin/test <- origin/codex/update_Login_code');
 });
 test('does not treat an ordinary commit message as a merge source',async()=>{
  const event=fixture();
  const commit={sha:event.workflow_run.head_sha,parents:[{sha:'b'.repeat(40)}],
   commit:{message:"Merge branch 'codex/update_Login_code' into test"}};
  const data=await prepareNotification(event,reader(event,{commit}));
- assert.equal(data.card.header.subtitle.content,'分支：origin/test <- 来源未记录');
+ assert.equal(fieldValue(data,'分支'),'origin/test <- 来源未记录');
 });
 
 test('Server push CI notifies directly for passed and failed checks',async()=>{
@@ -228,7 +235,7 @@ test('CI preserves recorded fast-forward sources and recorded direct test commit
    if(path==='/git/commits/'+object) return {sha:object,message:'HUAHUO_TEST_SOURCE_V1\n'+JSON.stringify(record)};
    return base(path);
   });
-  assert.equal(data.card.header.subtitle.content,'分支：origin/test <- '+recorded);
+  assert.equal(fieldValue(data,'分支'),'origin/test <- '+recorded);
  }
 });
 
@@ -244,7 +251,7 @@ for(const [base,head] of [['test','fix/h5-common-release-gate'],['main','refacto
  test(`PR CI shows its actual ${base} target before the source branch`,async()=>{
   const {event,pr}=pullRequestFixture(base,head);
   const data=await prepareNotification(event,reader(event,{pr:[pr]}));
-  assert.equal(data.card.header.subtitle.content,`分支：origin/${base} <- origin/${head}`);
+  assert.equal(fieldValue(data,'分支'),`origin/${base} <- origin/${head}`);
   assert.match(JSON.stringify(data.card),/pull\/142/);
  });
 }
@@ -252,24 +259,24 @@ test('keeps the run PR association when the PR head advances beyond the complete
  const {event,pr}=pullRequestFixture();
  pr.head.sha='b'.repeat(40);event.workflow_run.pull_requests[0].head.sha=pr.head.sha;
  const data=await prepareNotification(event,reader(event,{pr:[pr]}));
- assert.equal(data.card.header.subtitle.content,'分支：origin/test <- origin/fix/h5-common-release-gate');
+ assert.equal(fieldValue(data,'分支'),'origin/test <- origin/fix/h5-common-release-gate');
 });
 test('uses a unique exact commit PR when run PR metadata is absent',async()=>{
  const {event,pr}=pullRequestFixture('main');event.workflow_run.pull_requests=[];
  const data=await prepareNotification(event,reader(event,{pr:[pr]}));
- assert.equal(data.card.header.subtitle.content,'分支：origin/main <- origin/fix/h5-common-release-gate');
+ assert.equal(fieldValue(data,'分支'),'origin/main <- origin/fix/h5-common-release-gate');
 });
 test('does not guess test or main when the PR target cannot be confirmed',async()=>{
  const {event,pr}=pullRequestFixture();event.workflow_run.pull_requests=[];
  for(const prs of [[],[pr,{...pr,number:143,base:{...pr.base,ref:'main'}}]]) {
   const data=await prepareNotification(event,reader(event,{pr:prs}));
-  assert.equal(data.card.header.subtitle.content,'分支：目标未确认 <- origin/fix/h5-common-release-gate');
+  assert.equal(fieldValue(data,'分支'),'目标未确认 <- origin/fix/h5-common-release-gate');
  }
 });
 test('does not hide a PR from main into test as a standalone main push',async()=>{
  const {event,pr}=pullRequestFixture('test','main');
  const data=await prepareNotification(event,reader(event,{pr:[pr]}));
- assert.equal(data.card.header.subtitle.content,'分支：origin/test <- origin/main');
+ assert.equal(fieldValue(data,'分支'),'origin/test <- origin/main');
 });
 test('uses the actual merged main PR direction for workflows that notify main pushes',async()=>{
  const event=fixture();event.repository={full_name:'kyriswu/huahuo-agent',id:1427064230,default_branch:'main'};
@@ -277,7 +284,7 @@ test('uses the actual merged main PR direction for workflows that notify main pu
  const pr={number:12,title:'release',merged_at:'2026-12-08',merge_commit_sha:event.workflow_run.head_sha,
   base:{ref:'main',repo:{full_name:event.repository.full_name}},head:{ref:'fix/agent-update'}};
  const data=await prepareNotification(event,reader(event,{pr:[pr]}));
- assert.equal(data.card.header.subtitle.content,'分支：origin/main <- origin/fix/agent-update');
+ assert.equal(fieldValue(data,'分支'),'origin/main <- origin/fix/agent-update');
 });
 
 function releaseFixture(conclusion = 'success') {
