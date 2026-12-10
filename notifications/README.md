@@ -49,7 +49,7 @@ node notifications/local-source.mjs --install /path/to/huahuo-server
 
 检查卡与部署卡分别以 GitHub 运行和尝试编号标识。启用后，可信通知 workflow 在运行期间每 20 秒检查实际 Job 或步骤，仅在状态变化时提交卡片更新。成功显示绿色 100% 并保留既有结果详情。失败显示红色和已确认的进度，保留失败位置与日志。部署根据已确认的发布条件、预检、ACK 回执和公开验收推进。
 
-先在 Auth 私有配置中填好 `serverProgressChatId`，确认现有飞书应用机器人已能在原通知群发卡和更新自己的卡片。随后按原属主权限安装本版 `sender.py`，并在 Server 的通知 workflow 固定本版 action。完成接入核验后，将 Server 仓库变量 `FEISHU_LIVE_PROGRESS` 设为 `true`。未启用时继续使用现有终态通知。开始和完成事件都经过现有 Node01 通知命令，进度模式的一个观察窗口最多 86 分钟，完成事件独立收口。
+在 Auth Deployment 设置 `AUTH_SERVER_PROGRESS_CHAT_ID` 并确认现有飞书应用机器人已能在原通知群发卡和更新自己的卡片。随后按原属主权限安装本版 `sender.py`，并在 Server 的通知 workflow 固定本版 action。完成接入核验后，将 Server 仓库变量 `FEISHU_LIVE_PROGRESS` 设为 `true`。未启用时继续使用现有终态通知。开始和完成事件都经过现有 Node01 通知命令，进度模式的一个观察窗口最多 86 分钟，完成事件独立收口。
 
 ## 部署端通知入口
 
