@@ -556,6 +556,19 @@ test('accepts only the expected release workflow ID and path from main of the sa
  }
 });
 
+test('omits a separate card when an automatic test release never ran any jobs', async () => {
+ const event = releaseFixture('skipped');
+ event.workflow_run.event = 'workflow_run';
+ const jobs = [
+  {name:'核对测试发布条件',conclusion:'skipped'},
+  {name:'部署到测试 K8s 集群',conclusion:'skipped'},
+ ];
+ assert.equal(await prepareNotification(event,reader(event,{jobs})),null);
+ assert.match((await prepareNotification(event,reader(event))).card.header.title.content,/发布未执行$/u);
+ event.workflow_run.event = 'workflow_dispatch';
+ assert.match((await prepareNotification(event,reader(event,{jobs}))).card.header.title.content,/发布未执行$/u);
+});
+
 test('labels post-deployment API verification as a check', async () => {
  const event = fixture();
  Object.assign(event.workflow_run, {

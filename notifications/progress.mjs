@@ -75,7 +75,7 @@ export function progressFrame(run, jobs, successful = run.status==='completed' &
  };
 }
 
-function ring(percent, caption, template) {
+function ring(percent, template) {
  const color = colors[template] ?? colors.blue;
  return {tag:'chart',height:'48px',preview:false,chart_spec:{
   type:'circularProgress',
@@ -86,8 +86,6 @@ function ring(percent, caption, template) {
   axes:[{orient:'angle',min:0,max:1,visible:false},{orient:'radius',visible:false}],
   progress:{style:{fill:color}},track:{style:{fill:'rgba(100,106,115,0.24)'}},
   tooltip:{visible:false},legends:{visible:false},
-  indicator:{visible:true,fixed:true,trigger:'none',
-   title:{visible:true,style:{text:caption,fontSize:12,fontWeight:600}}},
  }};
 }
 
@@ -108,7 +106,11 @@ function progressBanner(header, percent, caption) {
    {tag:'markdown',text_size:'heading',content:heading},
    {tag:'div',text:{...subtitle,text_color:template}},
   ]},
-  {tag:'column',width:'68px',vertical_align:'center',padding:'12px 16px 12px 0px',elements:[ring(percent,caption,template)]},
+  {tag:'column',width:'68px',vertical_align:'center',padding:'12px 16px 12px 0px',vertical_spacing:'0px',elements:[
+   ring(percent,template),
+   // Center Feishu text over the 48px chart using the notation line height (18px).
+   {tag:'div',margin:'-33px 0px 15px 0px',text:{tag:'plain_text',content:caption,text_size:'notation',text_align:'center',text_color:template}},
+  ]},
  ]};
 }
 

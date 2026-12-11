@@ -38,7 +38,7 @@ test('shows the run change title in a running check card and omits it from deplo
  const running=progressPayload({...ci,display_title},[job('Server code checks','success')],null,100);
  const [banner,details]=running.card.body.elements;
  assert.equal(banner.background_style,'blue-50');
- assert.equal(banner.columns[1].elements[0].chart_spec.indicator.title.style.text,'33%');
+ assert.equal(banner.columns[1].elements[1].text.content,'33%');
  const checkDetails=details.columns[0].elements;
  assert.ok(checkDetails.some(element=>element.content==='**本次变更**'));
  assert.ok(checkDetails.some(element=>element.text?.tag==='plain_text' && element.text.content==='新增报告导出状态'));
@@ -65,12 +65,12 @@ test('the finished card keeps its existing result fields and renders the ring in
  assert.match(textColumn.elements[0].content,/部署成功.*huahuo-server.*test/u);
  assert.equal(textColumn.elements[1].text.content,successHeader.subtitle.content);
  assert.equal(ringColumn.width,'68px');
- const [chart] = ringColumn.elements;
+ const [chart,label] = ringColumn.elements;
  assert.equal(chart.height,'48px');
  assert.equal(chart.chart_spec.background,'transparent');
- assert.equal(chart.chart_spec.indicator.fixed,true);
- assert.equal(chart.chart_spec.indicator.trigger,'none');
- assert.equal(chart.chart_spec.indicator.title.style.text,'100%');
+ assert.equal(label.text.content,'100%');
+ assert.equal(label.text.text_align,'center');
+ assert.equal(label.text.text_color,'green');
  const failureDetails = [{tag:'markdown',content:'**失败位置** 数据库和缓存检查 · [Actions](https://example.test/job)'}];
  const failureHeader = notificationHeader('red','花火服务端 · 检查失败','分支：main',repository.full_name,'main');
  const failedData = {...data,conclusion:'failure',
@@ -80,9 +80,10 @@ test('the finished card keeps its existing result fields and renders the ring in
  assert.deepEqual(failed.progress,{sequence:74,percent:33,final:true});
  const [failedBanner,failedResult] = failed.card.body.elements;
  assert.equal(failedBanner.background_style,'red-50');
- const failedChart = failedBanner.columns[1].elements[0].chart_spec;
- assert.equal(failedChart.progress.style.fill,'#d83838');
- assert.equal(failedChart.indicator.title.style.text,'33%');
+ const [failedChart,failedLabel] = failedBanner.columns[1].elements;
+ assert.equal(failedChart.chart_spec.progress.style.fill,'#d83838');
+ assert.equal(failedLabel.text.content,'33%');
+ assert.equal(failedLabel.text.text_color,'red');
  assert.deepEqual(failedResult.columns[0].elements,failureDetails);
 });
 
