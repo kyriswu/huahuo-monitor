@@ -3,6 +3,7 @@ import {displayText,displayResult} from './display.mjs';
 import {serverReleaseCard} from './server-release.mjs';
 import {serverCiWorkflow, serverCiPath, serverReleaseWorkflow, serverReleasePath} from './github.mjs';
 import {cardField, cardHeading, cardText, describeDuration, metadataColumn, notificationHeader} from './card-layout.mjs';
+import {changeSummarySection} from './change-summary.mjs';
 const serverRepo = 'kyriswu/huahuo-server';
 // A run with run-name can expose the title as name in the GitHub run API.
 const smokeWorkflow = 418998333;
@@ -109,7 +110,7 @@ async function recordedPullRequest(run, details, read) {
  if (pr?.number !== number || pr.base?.repo?.id !== run.repository.id
   || pr.head?.ref !== source || pr.head?.repo?.id !== sourceId) return null;
  // The current PR may have moved to a new target or received more commits.
- return {number,base:{ref:target},head:{ref:source}};
+ return {number,base:{ref:target},head:{ref:source,sha:pr.head.sha},title:pr.title,body:pr.body};
 }
 
 function commitAuthor(commit, run) {
@@ -205,6 +206,9 @@ export async function prepareNotification(event, read, {deploymentInProgress}={}
   }
  }
  if (await deploymentHint) elements.push(cardText('代码检查通过，已开始部署，请稍候几分钟'));
+ if (repository === serverRepo && verified.workflow_id === serverCiWorkflow) {
+  elements.push(...changeSummarySection(verified,pr,commit));
+ }
  elements.push({tag:'hr'},{tag:'markdown',content:links.join(' · ')});
 
  const status = passed ? '通过' : displayResult(conclusion);
