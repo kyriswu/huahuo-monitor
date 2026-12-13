@@ -218,12 +218,13 @@ export async function watchProgress(eventRun, repository, read, send, {
   }
   const jobs = details.jobs;
   // Node01 owns the same card while the trusted release step is active.
-  const frame = type==='deploy' && nodeOwnsProgress(jobs) ? null : progressFrame(verified,jobs);
+  const handedOff = type==='deploy' && nodeOwnsProgress(jobs);
+  const frame = handedOff ? null : progressFrame(verified,jobs);
   const state = frame && JSON.stringify(frame);
   if (state && state!==lastState && now()<deadline) {
    await send(progressPayload(verified,jobs,null,now()));
    lastState=state;
   }
-  await pause(20_000);
+  await pause(type==='deploy' && !handedOff ? 5_000 : 20_000);
  }
 }
