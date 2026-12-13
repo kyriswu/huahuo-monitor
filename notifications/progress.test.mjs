@@ -103,3 +103,47 @@ test('watcher deduplicates unchanged progress and yields terminal delivery to th
  });
  assert.deepEqual(sent.map(x=>x.progress.percent),[0,33]);
 });
+
+test('shows the current action in the approved candidate, preflight and public check phases', () => {
+ const active = name=>({name,status:'in_progress'});
+ const candidate = job('核对测试发布条件',null,[
+  step('已确认待发布提交'),active('Detect H5 in the verified test commit'),
+ ]);
+ const approved = job('核对测试发布条件','success');
+ const rolloutJob = steps=>job('部署到测试 K8S 集群',null,steps);
+ const frames = [
+  progressFrame(release,[candidate]),
+  progressFrame(release,[approved,rolloutJob([active('核对测试 K8S 集群和发布权限')])]),
+  progressFrame(release,[approved,rolloutJob([
+   step('核对测试 K8S 集群和发布权限'),step('核对待发布的测试提交'),
+   step('部署回执 · 1762000000:1762000010:worker'),active('Confirm the public test H5 after deploying'),
+  ])]),
+ ];
+ assert.deepEqual(frames.map(frame=>frame.activity),['确认本次是否需要验收 H5','核对 K8S 集群和发布权限','正在验收公网 H5']);
+ assert.equal(frames[2].percent,75);
+ assert.equal(frames[2].rows[2].label,'部署到测试 K8S');
+});
+
+test('hands off only the active deployment step and resumes the same card for public checks', async () => {
+ let poll = 0;
+ let clock = 0;
+ const published = [];
+ const active = name=>({name,status:'in_progress'});
+ const admission = job('核对测试发布条件','success');
+ const checks = [step('核对测试 K8S 集群和发布权限'),step('核对待发布的测试提交'),step('启用 Node01 实时部署进度')];
+ const states = [
+  [admission,job('部署到测试 K8S 集群',null,[active('核对测试 K8S 集群和发布权限')])],
+  [admission,job('部署到测试 K8S 集群',null,[...checks,active('执行部署并核对测试 K8S 集群回执')])],
+  [admission,job('部署到测试 K8S 集群',null,[...checks,step('部署回执 · 1762000000:1762000010:worker'),
+   active('Confirm the public test API after deploying')])],
+ ];
+ const read = async path=>{
+  if (path.endsWith('/jobs?per_page=100')) return {total_count:2,jobs:states[poll-1]};
+  return ++poll===4 ? {...release,status:'completed',conclusion:'success'} : release;
+ };
+ await watchProgress(release,repository,read,async payload=>published.push(payload),{
+  now:()=>clock+1,pause:async()=>{clock+=20;},budgetMs:200,
+ });
+ assert.deepEqual(published.map(payload=>payload.progress.percent),[25,75]);
+ assert.ok(published.every(payload=>payload.runId===release.id && payload.attempt===release.run_attempt));
+});

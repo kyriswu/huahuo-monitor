@@ -7,11 +7,27 @@ const server = 'kyriswu/huahuo-server';
 const serverId = 1415659399;
 const ciJobs = ['Server code checks','PostgreSQL and Redis integration','Server CI'];
 const ciLabels = ['代码检查','数据库和缓存检查','Server CI 汇总'];
-const deploymentJobs = new Set(['部署到测试 K8s 集群','维护并部署到测试 K8s 集群','Deploy to test ACK']);
-const deploymentLabels = ['发布条件核对','集群和权限核对','部署到测试 ACK','公开入口验收'];
-const releaseCheck = '核对测试 K8s 集群和发布权限';
+const deploymentJobs = new Set(['部署到测试 K8S 集群','维护并部署到测试 K8S 集群','Deploy to test ACK']);
+const deploymentLabels = ['发布条件核对','集群和权限核对','部署到测试 K8S','公开入口验收'];
+const releaseCheck = '核对测试 K8S 集群和发布权限';
 const releaseCandidate = '核对待发布的测试提交';
-const rollout = '执行部署并核对测试 K8s 集群回执';
+const rollout = '执行部署并核对测试 K8S 集群回执';
+const nodeProgress = '启用 Node01 实时部署进度';
+const actions = new Map([
+ ['核对测试提交、代码检查和发布清单','核对 test 提交、CI 和发布清单'],
+ ['已确认待发布提交','确认测试发布候选'],
+ ['Detect H5 in the verified test commit','确认本次是否需要验收 H5'],
+ ['Verify trusted main control revision','核对受保护的发布控制版本'],
+ ['Confirm the public test API before deploying','检查部署前的公网 API'],
+ ['Install locked caller dependencies','加载固定的发布依赖'],
+ [releaseCheck,'核对 K8S 集群和发布权限'],
+ [releaseCandidate,'复核 test 候选提交'],
+ ['Obtain temporary test-server credentials','获取临时发布凭据'],
+ [nodeProgress,'准备 Node01 进度事件'],
+ [rollout,'等待 Node01 返回 K8S 部署回执'],
+ ['Confirm the public test API after deploying','正在验收公网 API'],
+ ['Confirm the public test H5 after deploying','正在验收公网 H5'],
+]);
 const publicEndpoint = 'Confirm the public test API after deploying';
 const colors = {blue:'#3370ff',green:'#2ea121',red:'#d83838',orange:'#bd6b13',grey:'#646a73'};
 const outcomes = {success:'已通过',failure:'失败',timed_out:'超时',startup_failure:'失败',
@@ -40,31 +56,49 @@ function outcome(item) {
  return outcomes[item?.conclusion] ?? (item?.status === 'in_progress' ? '进行中' : '待开始');
 }
 
+function deploymentJob(jobs) {
+ const releases = jobs.filter(job=>deploymentJobs.has(job?.name?.replaceAll('K8s','K8S')));
+ return releases.length === 1 ? releases[0] : null;
+}
+
+function deploySteps(release) {
+ return Array.isArray(release?.steps)
+  ? release.steps.map(step=>({...step,name:step.name?.replaceAll('K8s','K8S')})) : [];
+}
+
+function nodeOwnsProgress(jobs) {
+ const steps = deploySteps(deploymentJob(jobs));
+ return byName(steps,nodeProgress)?.conclusion === 'success' && byName(steps,rollout)?.status === 'in_progress';
+}
+
 function deploymentMilestones(jobs, successful) {
  const candidate = byName(jobs,'核对测试发布条件');
- const releases = jobs.filter(job=>deploymentJobs.has(job?.name));
- const release = releases.length===1 ? releases[0] : null;
- if (!release || release.conclusion==='skipped') return null;
- const steps = Array.isArray(release.steps) ? release.steps : [];
+ const release = deploymentJob(jobs);
+ const candidateSteps = deploySteps(candidate);
+ const confirmed = byName(candidateSteps,'已确认待发布提交');
+ if (release?.conclusion==='skipped' || (!release && !['in_progress','completed'].includes(confirmed?.status))) return null;
+ const steps = deploySteps(release);
  const ready = byName(steps,releaseCheck);
  const exactCandidate = byName(steps,releaseCandidate);
  const receipt = steps.some(step=>/^部署回执 · [1-9][0-9]{9}:[1-9][0-9]{9}:[a-z0-9,-]+$/u.test(step?.name) && step.conclusion==='success');
  const deploy = byName(steps,rollout);
  const report = byName(steps,publicEndpoint);
+ const activity = [...candidateSteps,...steps].find(step=>step.status==='in_progress' && actions.has(step.name));
  const unfinishedPreflight = [ready,exactCandidate].filter(check=>check?.conclusion!=='success');
  // The deploy step is continue-on-error. Only the checked receipt proves rollout.
- return [
+ return {activity:activity && actions.get(activity.name),states:[
   outcome(candidate),
   unfinishedPreflight.length ? outcome(unfinishedPreflight.find(Boolean)) : '已通过',
   receipt ? '已通过' : deploy?.status === 'in_progress' ? '进行中' : '待开始',
   successful ? '已通过' : outcome(report),
- ];
+ ]};
 }
 
 export function progressFrame(run, jobs, successful = run.status==='completed' && run.conclusion==='success') {
  const checking = run.workflow_id===serverCiWorkflow;
  const labels = checking ? ciLabels : deploymentLabels;
- const states = checking ? ciJobs.map(name=>outcome(byName(jobs,name))) : deploymentMilestones(jobs,successful);
+ const milestones = checking ? null : deploymentMilestones(jobs,successful);
+ const states = checking ? ciJobs.map(name=>outcome(byName(jobs,name))) : milestones?.states;
  if (!states) return null;
  // The last milestone is the confirmed workflow result, including acceptance.
  states[states.length-1] = successful ? '已通过' : states.at(-1)==='已通过' ? '进行中' : states.at(-1);
@@ -72,6 +106,7 @@ export function progressFrame(run, jobs, successful = run.status==='completed' &
  return {
   percent: successful ? 100 : Math.round(passed / labels.length * 100),
   rows: labels.map((label,index)=>({label,status:states[index]})),
+  ...(milestones?.activity && {activity:milestones.activity}),
  };
 }
 
@@ -137,6 +172,7 @@ export function progressPayload(run, jobs, finished, sequence) {
    return mark+' '+label+' · '+status;
   }).join('\n');
   elements.push({tag:'markdown',content:stages});
+  if (snapshot.activity) elements.push({tag:'markdown',content:'**⏳ '+snapshot.activity+'**'});
   if (type==='ci') elements.push(...changeSummarySection(run));
   elements.push({tag:'hr'},{
    tag:'markdown',content:`[${type==='ci' ? 'Actions' : '部署记录'}](https://github.com/${server}/actions/runs/${run.id}/attempts/${run.run_attempt})`,
@@ -181,12 +217,14 @@ export async function watchProgress(eventRun, repository, read, send, {
    continue;
   }
   const jobs = details.jobs;
-  const frame = progressFrame(verified,jobs);
+  // Node01 owns the same card while the trusted release step is active.
+  const handedOff = type==='deploy' && nodeOwnsProgress(jobs);
+  const frame = handedOff ? null : progressFrame(verified,jobs);
   const state = frame && JSON.stringify(frame);
   if (state && state!==lastState && now()<deadline) {
    await send(progressPayload(verified,jobs,null,now()));
    lastState=state;
   }
-  await pause(20_000);
+  await pause(type==='deploy' && !handedOff ? 5_000 : 20_000);
  }
 }

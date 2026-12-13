@@ -24,10 +24,10 @@ export async function waitForTestDeployment(ci, read, {timeoutMs=55_000, interva
    const active = matching.find(run=>run.status === 'in_progress');
    if (active) {
     const {jobs} = await read(`/actions/runs/${active.id}/attempts/${active.run_attempt}/jobs?per_page=100`,signal);
-    const job = jobs.find(item=>item?.name === '部署到测试 K8s 集群' && item.status === 'in_progress');
+    const job = jobs.find(item=>item?.name?.replaceAll('K8s','K8S') === '部署到测试 K8S 集群' && item.status === 'in_progress');
     const steps = job?.steps ?? [];
     const candidate = steps.find(step=>step.name === `发布候选 · ${ci.head_sha}` && step.conclusion === 'success');
-    const deploy = steps.find(step=>step.name === '执行部署并核对测试 K8s 集群回执');
+    const deploy = steps.find(step=>step.name?.replaceAll('K8s','K8S') === '执行部署并核对测试 K8S 集群回执');
     if (candidate && deploy?.status === 'in_progress') return true;
     if (deploy?.status === 'completed') return false;
    } else if (matching.length && matching.every(run=>run.status === 'completed')) return false;
