@@ -110,7 +110,7 @@ export function progressFrame(run, jobs, successful = run.status==='completed' &
  };
 }
 
-function ring(percent, template) {
+function ring(percent, template, caption) {
  const color = colors[template] ?? colors.blue;
  return {tag:'chart',height:'48px',preview:false,chart_spec:{
   type:'circularProgress',
@@ -121,6 +121,7 @@ function ring(percent, template) {
   axes:[{orient:'angle',min:0,max:1,visible:false},{orient:'radius',visible:false}],
   progress:{style:{fill:color}},track:{style:{fill:'rgba(100,106,115,0.24)'}},
   tooltip:{visible:false},legends:{visible:false},
+  indicator:{trigger:'none',title:{style:{text:caption,fontSize:11,fill:color}}},
  }};
 }
 
@@ -142,9 +143,7 @@ function progressBanner(header, percent, caption) {
    {tag:'div',text:{...subtitle,text_color:template}},
   ]},
   {tag:'column',width:'68px',vertical_align:'center',padding:'12px 16px 12px 0px',vertical_spacing:'0px',elements:[
-   ring(percent,template),
-   // Center Feishu text over the 48px chart using the notation line height (18px).
-   {tag:'div',margin:'-33px 0px 15px 0px',text:{tag:'plain_text',content:caption,text_size:'notation',text_align:'center',text_color:template}},
+   ring(percent,template,caption),
   ]},
  ]};
 }
@@ -165,16 +164,20 @@ export function progressPayload(run, jobs, finished, sequence) {
  if (final) {
   elements.push(...finished.card.body.elements);
  } else {
-  const elapsed = describeDuration(run.run_started_at,sequence);
-  if (elapsed) elements.push(cardText('已用时 '+elapsed));
-  const stages = snapshot.rows.map(({label,status})=>{
-   const mark = {已通过:'✅',进行中:'🔵',失败:'❌',超时:'❌',已取消:'⚪',已跳过:'⚪',待开始:'⚪'}[status];
-   return mark+' '+label+' · '+status;
-  }).join('\n');
-  elements.push({tag:'markdown',content:stages});
-  if (snapshot.activity) elements.push({tag:'markdown',content:'**⏳ '+snapshot.activity+'**'});
-  if (type==='ci') elements.push(...changeSummarySection(run));
-  elements.push({tag:'hr'},{
+  const marks = {已通过:'✅',进行中:'🔵',失败:'❌',超时:'❌',已取消:'⚪',已跳过:'⚪',待开始:'⚪'};
+  if (type==='ci') {
+   const elapsed = describeDuration(run.run_started_at,sequence);
+   if (elapsed) elements.push(cardText('已用时 '+elapsed));
+   elements.push({tag:'markdown',content:snapshot.rows.map(({label,status})=>marks[status]+' '+label+' · '+status).join('\n')});
+   elements.push(...changeSummarySection(run));
+  } else {
+   const stages = ['准入','预检','K8S','公网'];
+   elements.push({tag:'markdown',content:snapshot.rows.map(({status},index)=>marks[status]+' '+stages[index]).join('　')});
+   const activity = snapshot.activity ?? '等待下一步';
+   elements.push({tag:'markdown',element_id:'release_activity',content:'**⏳ '+activity+'**'});
+  }
+  if (type==='ci') elements.push({tag:'hr'});
+  elements.push({
    tag:'markdown',content:`[${type==='ci' ? 'Actions' : '部署记录'}](https://github.com/${server}/actions/runs/${run.id}/attempts/${run.run_attempt})`,
   });
  }

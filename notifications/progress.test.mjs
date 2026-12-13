@@ -38,7 +38,7 @@ test('shows the run change title in a running check card and omits it from deplo
  const running=progressPayload({...ci,display_title},[job('Server code checks','success')],null,100);
  const [banner,details]=running.card.body.elements;
  assert.equal(banner.background_style,'blue-50');
- assert.equal(banner.columns[1].elements[1].text.content,'33%');
+ assert.equal(banner.columns[1].elements[0].chart_spec.indicator.title.style.text,'33%');
  const checkDetails=details.columns[0].elements;
  assert.ok(checkDetails.some(element=>element.content==='**本次变更**'));
  assert.ok(checkDetails.some(element=>element.text?.tag==='plain_text' && element.text.content==='新增报告导出状态'));
@@ -65,12 +65,11 @@ test('the finished card keeps its existing result fields and renders the ring in
  assert.match(textColumn.elements[0].content,/部署成功.*huahuo-server.*test/u);
  assert.equal(textColumn.elements[1].text.content,successHeader.subtitle.content);
  assert.equal(ringColumn.width,'68px');
- const [chart,label] = ringColumn.elements;
+ const [chart] = ringColumn.elements;
+ assert.equal(ringColumn.elements.length,1);
  assert.equal(chart.height,'48px');
  assert.equal(chart.chart_spec.background,'transparent');
- assert.equal(label.text.content,'100%');
- assert.equal(label.text.text_align,'center');
- assert.equal(label.text.text_color,'green');
+ assert.deepEqual(chart.chart_spec.indicator.title.style,{text:'100%',fontSize:11,fill:'#2ea121'});
  const failureDetails = [{tag:'markdown',content:'**失败位置** 数据库和缓存检查 · [Actions](https://example.test/job)'}];
  const failureHeader = notificationHeader('red','花火服务端 · 检查失败','分支：main',repository.full_name,'main');
  const failedData = {...data,conclusion:'failure',
@@ -80,10 +79,10 @@ test('the finished card keeps its existing result fields and renders the ring in
  assert.deepEqual(failed.progress,{sequence:74,percent:33,final:true});
  const [failedBanner,failedResult] = failed.card.body.elements;
  assert.equal(failedBanner.background_style,'red-50');
- const [failedChart,failedLabel] = failedBanner.columns[1].elements;
+ const [failedChart] = failedBanner.columns[1].elements;
  assert.equal(failedChart.chart_spec.progress.style.fill,'#d83838');
- assert.equal(failedLabel.text.content,'33%');
- assert.equal(failedLabel.text.text_color,'red');
+ assert.equal(failedChart.chart_spec.indicator.title.style.text,'33%');
+ assert.equal(failedChart.chart_spec.indicator.title.style.fill,'#d83838');
  assert.deepEqual(failedResult.columns[0].elements,failureDetails);
 });
 
@@ -122,6 +121,15 @@ test('shows the current action in the approved candidate, preflight and public c
  assert.deepEqual(frames.map(frame=>frame.activity),['确认本次是否需要验收 H5','核对 K8S 集群和发布权限','正在验收公网 H5']);
  assert.equal(frames[2].percent,75);
  assert.equal(frames[2].rows[2].label,'部署到测试 K8S');
+ const data=progressPayload(release,[approved,rolloutJob([
+  step('核对测试 K8S 集群和发布权限'),step('核对待发布的测试提交'),
+  step('部署回执 · 1762000000:1762000010:worker'),active('Confirm the public test H5 after deploying'),
+ ])],null,101);
+ const rows=data.card.body.elements[1].columns[0].elements;
+ assert.equal(rows.length,3);
+ assert.match(rows[0].content,/准入.*预检.*K8S.*公网/u);
+ assert.match(rows[1].content,/正在验收公网 H5/u);
+ assert.equal(rows[1].element_id,'release_activity');
 });
 
 test('hands off only the active deployment step and resumes the same card for public checks', async () => {
