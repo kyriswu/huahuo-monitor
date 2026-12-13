@@ -1,6 +1,6 @@
 const steps=new Map([
  ['Check test deployment eligibility','发布前检查'],
- ['Deploy to test ACK','部署到测试 K8s 集群'],
+ ['Deploy to test ACK','部署到测试 K8S 集群'],
  ['Verify trusted main control revision','检查发布工具版本'],
  ['Verify successful test CI and release intent','检查代码和本次发布内容'],
  ['Confirm the public test API before deploying','检查当前测试服务是否可用'],
@@ -8,7 +8,7 @@ const steps=new Map([
  ['Verify the ACK release target and OIDC claims','检查部署目标和发布权限'],
  ['Obtain temporary test-server credentials','获取本次发布权限'],
  ['核对待发布的测试提交','核对本次要发布的版本'],
- ['Build on Node01 and release the digest to test ACK','构建镜像并部署到测试 K8s 集群'],
+ ['Build on Node01 and release the digest to test ACK','构建镜像并部署到测试 K8S 集群'],
  ['Confirm the public test API after deploying','检查更新后的服务是否正常'],
  ['Agent CI','代码与构建检查'],
  ['Server code checks','代码检查'],['PostgreSQL and Redis integration','数据库和缓存检查'],
@@ -29,7 +29,7 @@ export function displayText(value) {
  return value.replace(/Node01 发布失败，查看 Actions 日志/gu,'构建或部署失败，请查看运行记录')
   .replace(/\bmigrate\s*/gu,'').replace(/数据库预检/gu,'数据库更新前检查')
   .replace(/测试数据库还有待执行的迁移/gu,'测试数据库还有需要执行的更新')
-  .replace(/\bACK\b/gu,'K8s 集群').replace(/测试\s+RDS\b/gu,'测试数据库').replace(/\bRDS\b/gu,'数据库').replace(/数据库\s+的/gu,'数据库的')
+  .replace(/\bACK\b/gu,'K8S 集群').replace(/\bK8s\b/gu,'K8S').replace(/测试\s+RDS\b/gu,'测试数据库').replace(/\bRDS\b/gu,'数据库').replace(/数据库\s+的/gu,'数据库的')
   .replace(/\bOIDC\b/gu,'发布权限').replace(/\bCI\b/gu,'代码检查')
   .replace(/\bdigest\b/gu,'镜像版本').replace(/\bNode01\b/gu,'构建服务器')
   .replace(/origin-test/gu,'origin/test');

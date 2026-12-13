@@ -386,7 +386,7 @@ test('reports each verified test release phase with its candidate and run link',
  for (const [step, title, template] of [
   ['等待维护窗口', '检查通过，等待维护窗口', 'orange'],
   ['等待发布前置条件', '检查通过，等待发布前置条件', 'orange'],
-  ['等待人工验收', '已部署到 K8s，等待人工验收', 'orange'],
+  ['等待人工验收', '已部署到 K8S，等待人工验收', 'orange'],
   ['验收通过，发布成功', '验收通过，发布成功', 'green'],
   ['发布成功', '发布成功', 'green'],
  ]) {

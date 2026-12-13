@@ -83,7 +83,7 @@ export async function serverReleaseCard(run, repository, label, read) {
     title = {
       '等待维护窗口': '检查通过，等待维护窗口',
       '等待发布前置条件': '检查通过，等待发布前置条件',
-      '等待人工验收': '已部署到 K8s，等待人工验收',
+      '等待人工验收': '已部署到 K8S，等待人工验收',
       '验收通过，发布成功': '部署成功',
       '发布成功': '部署成功',
     }[status];
