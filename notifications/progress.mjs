@@ -2,6 +2,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {cardText, describeDuration, notificationHeader} from './card-layout.mjs';
 import {serverCiPath, serverCiWorkflow, serverReleasePath, serverReleaseWorkflow} from './github.mjs';
 import {changeSummarySection} from './change-summary.mjs';
+import {describeServerServices} from './server-services.mjs';
 
 const server = 'kyriswu/huahuo-server';
 const serverId = 1415659399;
@@ -80,13 +81,15 @@ function deploymentMilestones(jobs, successful) {
  const steps = deploySteps(release);
  const ready = byName(steps,releaseCheck);
  const exactCandidate = byName(steps,releaseCandidate);
- const receipt = steps.some(step=>/^部署回执 · [1-9][0-9]{9}:[1-9][0-9]{9}:[a-z0-9,-]+$/u.test(step?.name) && step.conclusion==='success');
+ const receipts = steps.filter(step=>step.conclusion==='success' && /^部署回执 · [1-9][0-9]{9}:[1-9][0-9]{9}:[a-z0-9,-]+$/u.test(step.name));
+ const receipt = receipts.length === 1 ? receipts[0] : null;
+ const services = receipt && describeServerServices(receipt.name.split(':').at(-1),{short:true});
  const deploy = byName(steps,rollout);
  const report = byName(steps,publicEndpoint);
  const activity = [...candidateSteps,...steps].find(step=>step.status==='in_progress' && actions.has(step.name));
  const unfinishedPreflight = [ready,exactCandidate].filter(check=>check?.conclusion!=='success');
  // The deploy step is continue-on-error. Only the checked receipt proves rollout.
- return {activity:activity && actions.get(activity.name),states:[
+ return {activity:activity && actions.get(activity.name),services,states:[
   outcome(candidate),
   unfinishedPreflight.length ? outcome(unfinishedPreflight.find(Boolean)) : '已通过',
   receipt ? '已通过' : deploy?.status === 'in_progress' ? '进行中' : '待开始',
@@ -107,10 +110,11 @@ export function progressFrame(run, jobs, successful = run.status==='completed' &
   percent: successful ? 100 : Math.round(passed / labels.length * 100),
   rows: labels.map((label,index)=>({label,status:states[index]})),
   ...(milestones?.activity && {activity:milestones.activity}),
+  ...(milestones?.services && {services:milestones.services}),
  };
 }
 
-function ring(percent, template, caption) {
+function ring(percent, template) {
  const color = colors[template] ?? colors.blue;
  return {tag:'chart',height:'48px',preview:false,chart_spec:{
   type:'circularProgress',
@@ -121,7 +125,6 @@ function ring(percent, template, caption) {
   axes:[{orient:'angle',min:0,max:1,visible:false},{orient:'radius',visible:false}],
   progress:{style:{fill:color}},track:{style:{fill:'rgba(100,106,115,0.24)'}},
   tooltip:{visible:false},legends:{visible:false},
-  indicator:{trigger:'none',title:{style:{text:caption,fontSize:11,fill:color}}},
  }};
 }
 
@@ -143,7 +146,9 @@ function progressBanner(header, percent, caption) {
    {tag:'div',text:{...subtitle,text_color:template}},
   ]},
   {tag:'column',width:'68px',vertical_align:'center',padding:'12px 16px 12px 0px',vertical_spacing:'0px',elements:[
-   ring(percent,template,caption),
+   ring(percent,template),
+   {tag:'div',margin:'-40px 0px 22px 0px',text:{tag:'plain_text',content:caption,
+    text_size:'notation',text_align:'center',text_color:template}},
   ]},
  ]};
 }
@@ -171,10 +176,10 @@ export function progressPayload(run, jobs, finished, sequence) {
    elements.push({tag:'markdown',content:snapshot.rows.map(({label,status})=>marks[status]+' '+label+' · '+status).join('\n')});
    elements.push(...changeSummarySection(run));
   } else {
-   const stages = ['准入','预检','K8S','公网'];
-   elements.push({tag:'markdown',content:snapshot.rows.map(({status},index)=>marks[status]+' '+stages[index]).join('　')});
+   elements.push({tag:'markdown',content:snapshot.rows.map(({label,status})=>marks[status]+' '+label+' · '+status).join('\n')});
    const activity = snapshot.activity ?? '等待下一步';
    elements.push({tag:'markdown',element_id:'release_activity',content:'**⏳ '+activity+'**'});
+   if (snapshot.services) elements.push(cardText('发布范围 '+snapshot.services));
   }
   if (type==='ci') elements.push({tag:'hr'});
   elements.push({
