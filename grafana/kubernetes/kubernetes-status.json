@@ -167,7 +167,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "",
+      "description": "统计当前待调度、状态未知或运行中尚未就绪的 Pod。历史驱逐记录可在 Kubernetes 告警事件中查看。",
       "fieldConfig": {
         "defaults": {
           "unit": "short",
@@ -195,7 +195,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "count((kube_pod_status_ready{job=\"kube-state-metrics\",namespace=~\"$namespace\",condition=\"true\"} == 0) and on (namespace,pod,uid) (kube_pod_status_phase{phase=~\"Pending|Running|Unknown|Failed\"} == 1)) or on () (0 * (up{job=\"kube-state-metrics\"} == 1))",
+          "expr": "count((kube_pod_status_phase{job=\"kube-state-metrics\",namespace=~\"$namespace\",phase=~\"Pending|Unknown\"} == 1) or on (namespace,pod,uid) ((kube_pod_status_phase{job=\"kube-state-metrics\",namespace=~\"$namespace\",phase=\"Running\"} == 1) unless on (namespace,pod,uid) (kube_pod_status_ready{job=\"kube-state-metrics\",namespace=~\"$namespace\",condition=\"true\"} == 1))) or on () (0 * (up{job=\"kube-state-metrics\"} == 1))",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -356,7 +356,7 @@
     },
     {
       "id": 5,
-      "title": "Pod 状态",
+      "title": "当前 Pod 状态",
       "type": "table",
       "gridPos": {
         "x": 0,
@@ -464,7 +464,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "(kube_pod_status_phase{job=\"kube-state-metrics\",namespace=~\"$namespace\"} == 1) * on (namespace,pod,uid) group_left(node) kube_pod_info{job=\"kube-state-metrics\",namespace=~\"$namespace\"}",
+          "expr": "(kube_pod_status_phase{job=\"kube-state-metrics\",namespace=~\"$namespace\",phase=~\"Pending|Running|Unknown\"} == 1) * on (namespace,pod,uid) group_left(node) kube_pod_info{job=\"kube-state-metrics\",namespace=~\"$namespace\"}",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -1136,7 +1136,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "(kube_pod_status_ready{job=\"kube-state-metrics\",namespace=~\"$namespace\",condition=\"true\"} == 0) and on (namespace,pod,uid) (kube_pod_status_phase{phase=\"Running\"} == 1)",
+          "expr": "(kube_pod_status_phase{job=\"kube-state-metrics\",namespace=~\"$namespace\",phase=\"Running\"} == 1) unless on (namespace,pod,uid) (kube_pod_status_ready{job=\"kube-state-metrics\",namespace=~\"$namespace\",condition=\"true\"} == 1)",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
