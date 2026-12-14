@@ -71,7 +71,7 @@ test('the finished card keeps its existing result fields and renders the ring in
  assert.equal(chart.chart_spec.background,'transparent');
  assert.equal(caption.text.content,'100%');
  assert.equal(caption.text.text_align,'center');
- assert.equal(caption.margin,'-32px 0px 16px 0px');
+ assert.equal(caption.margin,'-34px 0px 18px 0px');
  const failureDetails = [{tag:'markdown',content:'**失败位置** 数据库和缓存检查 · [Actions](https://example.test/job)'}];
  const failureHeader = notificationHeader('red','花火服务端 · 检查失败','分支：main',repository.full_name,'main');
  const failedData = {...data,conclusion:'failure',
