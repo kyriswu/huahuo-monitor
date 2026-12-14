@@ -41,6 +41,9 @@ if [[ $cloud_assistant == true ]]; then
     log_dir=${HUAHUO_MONITOR_DEPLOY_LOG_DIR:-${TMPDIR:-/tmp}}
     log_file=$(mktemp "$log_dir/huahuo-monitor-test.$sha.XXXXXX")
     exec >>"$log_file" 2>&1
+    if [[ -e /etc/huahuo-monitor/grafana-auth.env ]]; then
+        source /etc/huahuo-monitor/grafana-auth.env
+    fi
 fi
 
 : "${HUAHUO_TEST_ACK_CONTEXT:?Set the existing test ACK kubeconfig context}"
@@ -112,8 +115,6 @@ fi
 "${kubectl_test[@]}" apply --server-side --field-manager=huahuo-monitor "${files[@]}" >&2
 if [[ -n ${GRAFANA_AUTH_IMAGE:-} ]]; then
     "${kubectl_test[@]}" -n ns-monitoring rollout status deployment/grafana-auth --timeout=6m >&2
-    trusted_ips=$("${kubectl_test[@]}" -n ns-monitoring get endpoints grafana-auth -o json |
-        jq -er '[.subsets[]?.addresses[]?.ip] | unique | select(length > 0) | join(",")')
-    "${kubectl_test[@]}" -n ns-monitoring set env deployment/grafana "GF_AUTH_PROXY_WHITELIST=$trusted_ips" >&2
+    bash k8s/overlays/grafana-auth/reconcile-proxy-whitelist.sh --deploy "$HUAHUO_TEST_ACK_CONTEXT" >&2
 fi
 kubectl --context "$HUAHUO_TEST_ACK_CONTEXT" -n ns-monitoring rollout status --timeout=6m "${deployments[@]}" >&2

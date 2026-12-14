@@ -38,7 +38,10 @@ jobs:
             "$RUNNER_TEMP/monitoring.yaml" "$RUNNER_TEMP/monitoring-auth.yaml" k8s/application-access.yaml \
             k8s/server-metrics-policy.yaml k8s/ingress.yaml k8s/overlays/test/deployer-rbac.yaml
       - name: Test Grafana authorization gateway
-        run: docker build --target test grafana-auth
+        run: |
+          docker build --target test grafana-auth
+          bash -n k8s/overlays/grafana-auth/install-proxy-reconciler.sh
+          python3 k8s/overlays/grafana-auth/test_proxy_whitelist.py
       - name: Check service configurations
         run: |
           docker run --rm --entrypoint /bin/promtool \
