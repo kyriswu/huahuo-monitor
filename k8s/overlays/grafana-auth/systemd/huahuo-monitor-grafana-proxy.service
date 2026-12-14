@@ -1,0 +1,17 @@
+[Unit]
+Description=Sync test Grafana's auth proxy with its ready gateway
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=huahuo-monitor
+RuntimeDirectory=huahuo-monitor-grafana-proxy
+Environment=KUBECONFIG=/etc/huahuo-monitor/kubeconfig
+Environment=GRAFANA_PROXY_CACHE_DIR=/run/huahuo-monitor-grafana-proxy
+ExecStart=/etc/huahuo-monitor/reconcile-grafana-proxy.sh --periodic huahuo-monitor-test
+TimeoutStartSec=45s
+NoNewPrivileges=yes
+ProtectHome=yes
+ProtectSystem=strict
+PrivateTmp=yes

@@ -1,0 +1,10 @@
+[Unit]
+Description=Check the test Grafana auth gateway address
+
+[Timer]
+OnActiveSec=15s
+OnUnitInactiveSec=45s
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target
