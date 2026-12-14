@@ -145,9 +145,10 @@ function progressBanner(header, percent, caption) {
    {tag:'markdown',text_size:'heading',content:heading},
    {tag:'div',text:{...subtitle,text_color:template}},
   ]},
+  // Center the 16px notation line inside the 48px chart with zero spacing between them.
   {tag:'column',width:'68px',vertical_align:'center',padding:'12px 16px 12px 0px',vertical_spacing:'0px',elements:[
    ring(percent,template),
-   {tag:'div',margin:'-40px 0px 22px 0px',text:{tag:'plain_text',content:caption,
+   {tag:'div',margin:'-32px 0px 16px 0px',text:{tag:'plain_text',content:caption,
     text_size:'notation',text_align:'center',text_color:template}},
   ]},
  ]};
