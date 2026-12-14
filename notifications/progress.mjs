@@ -30,7 +30,6 @@ const actions = new Map([
  ['Confirm the public test H5 after deploying','正在验收公网 H5'],
 ]);
 const publicEndpoint = 'Confirm the public test API after deploying';
-const colors = {blue:'#3370ff',green:'#2ea121',red:'#d83838',orange:'#bd6b13',grey:'#646a73'};
 const outcomes = {success:'已通过',failure:'失败',timed_out:'超时',startup_failure:'失败',
  cancelled:'已取消',skipped:'已跳过'};
 
@@ -114,42 +113,26 @@ export function progressFrame(run, jobs, successful = run.status==='completed' &
  };
 }
 
-function ring(percent, template) {
- const color = colors[template] ?? colors.blue;
- return {tag:'chart',height:'48px',preview:false,chart_spec:{
-  type:'circularProgress',
-  padding:0,background:'transparent',
-  data:{values:[{name:'进度',value:percent/100}]},
-  valueField:'value',categoryField:'name',seriesField:'name',
-  radius:0.94,outerRadius:0.94,innerRadius:0.76,cornerRadius:3,
-  axes:[{orient:'angle',min:0,max:1,visible:false},{orient:'radius',visible:false}],
-  progress:{style:{fill:color}},track:{style:{fill:'rgba(100,106,115,0.24)'}},
-  tooltip:{visible:false},legends:{visible:false},
- }};
-}
-
 function escapeInline(text) {
  const entities = {'&':'&amp;','<':'&lt;','>':'&gt;'};
  return text.replace(/[&<>`*_\[\]~\\]/gu, character=>entities[character] ?? `&#${character.charCodeAt(0)};`);
 }
 
-function progressBanner(header, percent, caption) {
+function progressBanner(header, caption) {
  const {template,title,subtitle,text_tag_list:tags} = header;
  const heading = [
   `**<font color='${template}'>${escapeInline(title.content)}</font>**`,
   ...tags.map(({color,text})=>`<text_tag color='${color}'>${escapeInline(text.content)}</text_tag>`),
  ].join(' ');
- // The native title component has no chart slot. The first body row supplies the visible title.
+ // The native title component has no percentage slot. The first body row supplies the visible title.
  return {tag:'column_set',flex_mode:'none',background_style:template+'-50',columns:[
   {tag:'column',width:'weighted',weight:1,vertical_align:'center',padding:'12px 0px 12px 12px',vertical_spacing:'4px',elements:[
    {tag:'markdown',text_size:'heading',content:heading},
    {tag:'div',text:{...subtitle,text_color:template}},
   ]},
-  // Raise the notation line 5px for visual centering within the 48px chart.
-  {tag:'column',width:'68px',vertical_align:'center',padding:'12px 16px 12px 0px',vertical_spacing:'0px',elements:[
-   ring(percent,template),
-   {tag:'div',margin:'-37px 0px 21px 0px',text:{tag:'plain_text',content:caption,
-    text_size:'notation',text_align:'center',text_color:template}},
+  {tag:'column',width:'auto',vertical_align:'center',padding:'12px 16px',elements:[
+   {tag:'div',width:'auto',text:{tag:'plain_text',content:caption,text_size:'heading-2',
+    text_align:'right',text_color:template}},
   ]},
  ]};
 }
@@ -195,7 +178,7 @@ export function progressPayload(run, jobs, finished, sequence) {
   conclusion:finished?.conclusion ?? 'in_progress',
   progress:{sequence,percent:snapshot.percent,final},
   card:{schema:'2.0',config:{update_multi:true,summary:{content:header.title.content}},
-   header:{},body:{padding:'0px',vertical_spacing:'0px',elements:[progressBanner(header,snapshot.percent,caption),details]}},
+   header:{},body:{padding:'0px',vertical_spacing:'0px',elements:[progressBanner(header,caption),details]}},
  };
 }
 
