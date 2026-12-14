@@ -38,7 +38,7 @@ test('shows the run change title in a running check card and omits it from deplo
  const running=progressPayload({...ci,display_title},[job('Server code checks','success')],null,100);
  const [banner,details]=running.card.body.elements;
  assert.equal(banner.background_style,'blue-50');
- assert.equal(banner.columns[1].elements[1].text.content,'33%');
+ assert.equal(banner.columns[1].elements[0].text.content,'33%');
  const checkDetails=details.columns[0].elements;
  assert.ok(checkDetails.some(element=>element.content==='**本次变更**'));
  assert.ok(checkDetails.some(element=>element.text?.tag==='plain_text' && element.text.content==='新增报告导出状态'));
@@ -46,7 +46,7 @@ test('shows the run change title in a running check card and omits it from deplo
  assert.ok(!deploying.card.body.elements[1].columns[0].elements.some(element=>element.content==='**本次变更**'));
 });
 
-test('the finished card keeps its existing result fields and renders the ring in the final color', () => {
+test('the finished card keeps its existing result fields and shows a native percentage in the final color', () => {
  const details = [{tag:'markdown',content:'**验收结果** 公开 API 与 H5 检查通过'}];
  const successHeader = notificationHeader('green','花火服务端 · 部署成功','环境：测试环境',repository.full_name,'test');
  const data = {repository:repository.full_name, repositoryId:repository.id, runId:release.id,
@@ -61,17 +61,15 @@ test('the finished card keeps its existing result fields and renders the ring in
  assert.equal(banner.background_style,'green-50');
  assert.equal(successful.card.body.padding,'0px');
  assert.deepEqual(result.columns[0].elements,details);
- const [textColumn,ringColumn] = banner.columns;
+ const [textColumn,percentageColumn] = banner.columns;
  assert.match(textColumn.elements[0].content,/部署成功.*huahuo-server.*test/u);
  assert.equal(textColumn.elements[1].text.content,successHeader.subtitle.content);
- assert.equal(ringColumn.width,'68px');
- assert.equal(ringColumn.vertical_spacing,'0px');
- const [chart,caption] = ringColumn.elements;
- assert.equal(chart.height,'48px');
- assert.equal(chart.chart_spec.background,'transparent');
- assert.equal(caption.text.content,'100%');
- assert.equal(caption.text.text_align,'center');
- assert.equal(caption.margin,'-34px 0px 18px 0px');
+ assert.equal(percentageColumn.width,'auto');
+ assert.equal(percentageColumn.vertical_align,'center');
+ assert.deepEqual(percentageColumn.elements,[{
+  tag:'div',width:'auto',text:{tag:'plain_text',content:'100%',text_size:'heading-2',
+   text_align:'right',text_color:'green'},
+ }]);
  const failureDetails = [{tag:'markdown',content:'**失败位置** 数据库和缓存检查 · [Actions](https://example.test/job)'}];
  const failureHeader = notificationHeader('red','花火服务端 · 检查失败','分支：main',repository.full_name,'main');
  const failedData = {...data,conclusion:'failure',
@@ -81,8 +79,7 @@ test('the finished card keeps its existing result fields and renders the ring in
  assert.deepEqual(failed.progress,{sequence:74,percent:33,final:true});
  const [failedBanner,failedResult] = failed.card.body.elements;
  assert.equal(failedBanner.background_style,'red-50');
- const [failedChart,failedCaption] = failedBanner.columns[1].elements;
- assert.equal(failedChart.chart_spec.progress.style.fill,'#d83838');
+ const [failedCaption] = failedBanner.columns[1].elements;
  assert.equal(failedCaption.text.content,'33%');
  assert.equal(failedCaption.text.text_color,'red');
  assert.deepEqual(failedResult.columns[0].elements,failureDetails);
