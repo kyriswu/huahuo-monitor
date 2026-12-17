@@ -26,19 +26,33 @@ def decode_payload(encoded):
     if not re.fullmatch(r'[A-Za-z0-9_-]{1,16000}', encoded):
         raise ValueError('INVALID_PAYLOAD')
     data = json.loads(base64.urlsafe_b64decode(encoded + '=' * (-len(encoded) % 4)))
-    if not isinstance(data, dict) or set(data) != {'repository', 'repositoryId', 'runId', 'attempt', 'sha', 'conclusion', 'card'}:
+    fields = {'repository', 'repositoryId', 'runId', 'attempt', 'sha', 'conclusion', 'card'}
+    if not isinstance(data, dict) or set(data) not in (fields, fields | {'progress'}):
         raise ValueError('INVALID_PAYLOAD')
     if data['repository'] not in REPOSITORIES or data['repositoryId'] != REPOSITORIES[data['repository']]:
         raise ValueError('INVALID_REPOSITORY')
     if any(type(data[key]) is not int or not 0 < data[key] < 2**53 for key in ('repositoryId', 'runId', 'attempt')):
         raise ValueError('INVALID_RUN')
-    if not isinstance(data['sha'], str) or not re.fullmatch(r'[a-f0-9]{40}', data['sha']) or data['conclusion'] not in CONCLUSIONS:
+    if not isinstance(data['sha'], str) or not re.fullmatch(r'[a-f0-9]{40}', data['sha']):
         raise ValueError('INVALID_RUN')
     card = data['card']
     if not isinstance(card, dict) or card.get('schema') != '2.0' or not isinstance(card.get('header'), dict) or not isinstance(card.get('body'), dict):
         raise ValueError('INVALID_CARD')
     if len(json.dumps({'card': card}, ensure_ascii=False).encode()) > 11000:
         raise ValueError('INVALID_CARD')
+    if 'progress' in data:
+        progress = data['progress']
+        if (data['repository'] != 'kyriswu/huahuo-server' or
+                not isinstance(progress, dict) or set(progress) != {'sequence', 'percent', 'final'} or
+                type(progress['sequence']) is not int or not 0 < progress['sequence'] < 2**53 or
+                type(progress['percent']) is not int or not 0 <= progress['percent'] <= 100 or
+                type(progress['final']) is not bool or
+                (not progress['final'] and (progress['percent'] == 100 or data['conclusion'] != 'in_progress')) or
+                (progress['final'] and data['conclusion'] not in CONCLUSIONS) or
+                not isinstance(card.get('config'), dict) or card['config'].get('update_multi') is not True):
+            raise ValueError('INVALID_PROGRESS')
+    elif data['conclusion'] not in CONCLUSIONS:
+        raise ValueError('INVALID_RUN')
     return data
 
 
@@ -98,9 +112,14 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def send(card, key, endpoint):
-    body = json.dumps({'card': card}, ensure_ascii=False, separators=(',', ':')).encode()
-    request = urllib.request.Request(validate_endpoint(endpoint), data=body, method='POST', headers={
+def send(card, key, endpoint, progress=None):
+    url = validate_endpoint(endpoint)
+    payload = {'card': card}
+    if progress is not None:
+        url += '/progress'
+        payload.update(progress)
+    body = json.dumps(payload, ensure_ascii=False, separators=(',', ':')).encode()
+    request = urllib.request.Request(url, data=body, method='PUT' if progress is not None else 'POST', headers={
         'Content-Type': 'application/json', 'Idempotency-Key': key,
     })
     # Native HTTPS/proxy settings are deliberately not inherited for the fixed cluster destination.
@@ -111,7 +130,8 @@ def send(card, key, endpoint):
             if len(raw) > 8192:
                 raise ValueError('UNCONFIRMED')
             result = json.loads(raw)
-            if response.status != 200 or not isinstance(result, dict) or not re.fullmatch(r'wh_[A-Za-z0-9_-]+', result.get('deliveryId', '')):
+            pattern = r'om_[A-Za-z0-9_-]{1,128}' if progress is not None else r'wh_[A-Za-z0-9_-]+'
+            if response.status != 200 or not isinstance(result, dict) or not re.fullmatch(pattern, result.get('deliveryId', '')):
                 raise ValueError('UNCONFIRMED')
     except Exception:
         # Never print provider details or the credential-bearing URL, and never retry uncertain delivery.
@@ -122,6 +142,7 @@ def send(card, key, endpoint):
 def main():
     if len(sys.argv) != 2:
         raise ValueError('INVALID_ARGUMENTS')
+    progress = None
     if sys.argv[1] == '--deployment-stdin':
         card, key = deployment_notice(sys.stdin.buffer.read(4097))
     else:
@@ -130,8 +151,9 @@ def main():
             raise ValueError('INVALID_SCRIPT')
         data = decode_payload(script.split(MARKER, 1)[1].strip())
         card, key = data['card'], receipt_key(data)
+        progress = data.get('progress')
     endpoint = pathlib.Path('/etc/huahuo-auth-notify/endpoint').read_text().strip()
-    print(json.dumps(send(card, key, endpoint), separators=(',', ':')))
+    print(json.dumps(send(card, key, endpoint, progress), separators=(',', ':')))
 
 
 if __name__ == '__main__':

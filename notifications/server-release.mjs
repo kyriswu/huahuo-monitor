@@ -48,6 +48,8 @@ export async function serverReleaseCard(run, repository, label, read) {
   const details = await read(`/actions/runs/${run.id}/attempts/${run.run_attempt}/jobs?per_page=100`).catch(() => null);
   const jobs = Array.isArray(details?.jobs) ? details.jobs : [];
   const complete = Array.isArray(details?.jobs) && (details.total_count ?? jobs.length) === jobs.length;
+  if (run.event === 'workflow_run' && run.conclusion === 'skipped' && complete && jobs.length &&
+    jobs.every(job => job.conclusion === 'skipped')) return null;
   const successfulSteps = job => Array.isArray(job.steps) ? job.steps.filter(step => step.conclusion === 'success') : [];
   const records = jobs.filter(job => job.conclusion === 'success').flatMap(job => {
     const steps = successfulSteps(job);
@@ -81,7 +83,7 @@ export async function serverReleaseCard(run, repository, label, read) {
     title = {
       '等待维护窗口': '检查通过，等待维护窗口',
       '等待发布前置条件': '检查通过，等待发布前置条件',
-      '等待人工验收': '已部署到 K8s，等待人工验收',
+      '等待人工验收': '已部署到 K8S，等待人工验收',
       '验收通过，发布成功': '部署成功',
       '发布成功': '部署成功',
     }[status];

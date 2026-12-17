@@ -4,6 +4,9 @@ inputs:
   github-token:
     description: Read-only token for this repository's run and change metadata.
     required: true
+  live-progress:
+    description: Update the existing Server CI or deployment card in place.
+    default: 'false'
 runs:
   using: composite
   steps:
@@ -19,7 +22,7 @@ runs:
         oidc-provider-arn: acs:ram::1472289886746775:oidc-provider/github-actions
         role-to-assume: acs:ram::1472289886746775:role/github-actions-release
         audience: sts.aliyuncs.com
-        role-session-expiration: 900
+        role-session-expiration: ${{ inputs.live-progress == 'true' && github.event.action == 'in_progress' && '5400' || '900' }}
         role-session-name: gha-notify-${{ github.run_id }}-${{ github.run_attempt }}
     - name: Send result through Auth
       shell: bash
@@ -27,4 +30,5 @@ runs:
         GH_TOKEN: ${{ inputs.github-token }}
         NOTIFY_ACTION_PATH: ${{ github.action_path }}
         AUTH_NOTIFY_COMMAND_ID: c-bj074uza3emqgw0
+        NOTIFY_LIVE_PROGRESS: ${{ inputs.live-progress }}
       run: node "$NOTIFY_ACTION_PATH/../../../notifications/invoke.mjs"

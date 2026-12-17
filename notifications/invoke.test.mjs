@@ -17,3 +17,12 @@ test('only accepts an exact completed invocation and matching Auth receipt',()=>
   assert.throws(()=>verifyReceipt({...row,...patch},'c-bjfixture','t-fixture',payload));
  }
 });
+test('progress updates have distinct cloud tokens and require a Feishu message ID',()=>{
+ const payload={repositoryId:1415659399,runId:17,attempt:2,progress:{sequence:29,percent:33,final:false}};
+ const args=invokeArgs('fixture','c-bjfixture','7','2',29);
+ assert.equal(args[args.indexOf('--ClientToken')+1],'notify-7-2-29');
+ const row={InstanceId:'i-2zeaydxol26pp3dxg1ak',CommandId:'c-bjfixture',InvokeId:'t-fixture',
+  InvocationStatus:'Success',ExitCode:0,Output:JSON.stringify({status:'accepted',key:'actions:1415659399:17:2',deliveryId:'om_card'})};
+ assert.equal(verifyReceipt(row,'c-bjfixture','t-fixture',payload),'om_card');
+ assert.throws(()=>verifyReceipt(row,'c-bjfixture','t-fixture',{...payload,progress:undefined}),/RECEIPT/);
+});
