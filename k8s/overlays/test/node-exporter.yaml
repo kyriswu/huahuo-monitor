@@ -11,9 +11,11 @@ spec:
     metadata:
       labels:
         app.kubernetes.io/name: huahuo-node-exporter
+        huahuo.io/environment: test
     spec:
       automountServiceAccountToken: false
       nodeSelector:
+        kubernetes.io/arch: arm64
         kubernetes.io/os: linux
       tolerations:
         - operator: Exists
@@ -27,7 +29,8 @@ spec:
           type: RuntimeDefault
       containers:
         - name: node-exporter
-          image: docker.io/prom/node-exporter:v1.10.2@sha256:3ac34ce007accad95afed72149e0d2b927b7e42fd1c866149b945b84737c62c3
+          # Official v1.10.2 ARM64 manifest, mirrored byte-for-byte into existing ACR.
+          image: huahuoai-docker-hub-registry-vpc.cn-beijing.cr.aliyuncs.com/huahuo/huahuo-monitor@sha256:14e36bc65d1f4ee488ac779545c9eba26382c693e155c1e7ac711f5f152e50f5
           args:
             - --collector.disable-defaults
             - --collector.cpu

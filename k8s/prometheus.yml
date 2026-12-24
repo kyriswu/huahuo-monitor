@@ -17,15 +17,14 @@ scrape_configs:
           names: [ns-monitoring]
         selectors:
           - role: pod
-            label: app.kubernetes.io/name=huahuo-node-exporter
+            label: app.kubernetes.io/name=huahuo-node-exporter,huahuo.io/environment=test
     relabel_configs:
       - source_labels: [__meta_kubernetes_pod_node_name]
         regex: .+
         target_label: host
-      - source_labels: [__meta_kubernetes_namespace]
-        regex: ns-monitoring
+      - source_labels: [__meta_kubernetes_pod_label_huahuo_io_environment]
+        regex: test
         target_label: env
-        replacement: test
   - job_name: application
     kubernetes_sd_configs:
       - role: pod
