@@ -29,7 +29,6 @@ spec:
         - name: node-exporter
           image: docker.io/prom/node-exporter:v1.10.2@sha256:3ac34ce007accad95afed72149e0d2b927b7e42fd1c866149b945b84737c62c3
           args:
-            - --path.procfs=/host/proc
             - --collector.disable-defaults
             - --collector.cpu
             - --collector.loadavg
@@ -53,17 +52,6 @@ spec:
             readOnlyRootFilesystem: true
             capabilities:
               drop: [ALL]
-          volumeMounts:
-            - {name: loadavg, mountPath: /host/proc/loadavg, readOnly: true}
-            - {name: stat, mountPath: /host/proc/stat, readOnly: true}
-            - {name: meminfo, mountPath: /host/proc/meminfo, readOnly: true}
-      volumes:
-        - name: loadavg
-          hostPath: {path: /proc/loadavg, type: File}
-        - name: stat
-          hostPath: {path: /proc/stat, type: File}
-        - name: meminfo
-          hostPath: {path: /proc/meminfo, type: File}
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
