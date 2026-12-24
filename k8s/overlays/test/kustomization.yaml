@@ -3,6 +3,7 @@ kind: Kustomization
 resources:
   - monitoring-base.yaml
   - local-storage.yaml
+  - node-exporter.yaml
 patches:
   - path: pvc-bindings.yaml
   - target:

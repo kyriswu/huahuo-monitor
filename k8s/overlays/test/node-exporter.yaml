@@ -1,0 +1,90 @@
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: huahuo-node-exporter
+  namespace: ns-monitoring
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: huahuo-node-exporter
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: huahuo-node-exporter
+        huahuo.io/environment: test
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        kubernetes.io/arch: arm64
+        kubernetes.io/os: linux
+      tolerations:
+        - operator: Exists
+      imagePullSecrets:
+        - name: acr-credential-secret-aggregation
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: node-exporter
+          # Official v1.10.2 ARM64 manifest, mirrored byte-for-byte into existing ACR.
+          image: huahuoai-docker-hub-registry-vpc.cn-beijing.cr.aliyuncs.com/huahuo/huahuo-monitor@sha256:14e36bc65d1f4ee488ac779545c9eba26382c693e155c1e7ac711f5f152e50f5
+          args:
+            - --collector.disable-defaults
+            - --collector.cpu
+            - --collector.loadavg
+            - --collector.meminfo
+          ports:
+            - name: metrics
+              containerPort: 9100
+          readinessProbe:
+            httpGet:
+              path: /
+              port: metrics
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              cpu: 100m
+              memory: 64Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: huahuo-node-exporter
+  namespace: ns-monitoring
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: huahuo-node-exporter
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: prometheus
+      ports:
+        - {port: 9100, protocol: TCP}
+  egress: []
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: huahuo-node-exporter-discovery
+  namespace: ns-monitoring
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: huahuo-monitor-pod-discovery
+subjects:
+  - kind: ServiceAccount
+    name: prometheus
+    namespace: ns-monitoring

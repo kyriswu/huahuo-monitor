@@ -10,6 +10,9 @@
 | Alloy | 通过 Kubernetes API 采集日志和 Events | 1 GiB |
 | kube-state-metrics | 导出两个命名空间的 Pod 和工作负载状态 | — |
 | RDS 慢 SQL 采集器 | 查询测试 RDS，向 Loki 推送脱敏慢 SQL | 1 GiB |
+| Node Exporter | 在测试 Linux 节点采集负载、CPU 和内存历史 | — |
+
+测试 overlay 的 Node Exporter 通过容器现有的 `/proc/loadavg`、`/proc/stat` 和 `/proc/meminfo` 读取 Linux 节点指标，由 `ns-monitoring` 内的 Prometheus 抓取。启用时核对采样值与真实节点，确认运行时提供的是节点级数据。Kubernetes 节点名写在 `host` 标签，环境为 `test`。采集从上线时开始，旧窗口按已有数据源的覆盖情况查询。首次启用由测试环境管理员应用 `overlays/test/node-exporter.yaml` 和更新后的发布角色，后续发布账号只更新同名 DaemonSet。
 
 状态卷使用集群默认 StorageClass 和 ReadWriteOnce。各 Deployment 以 Recreate 更新，更新期间会短暂中断。Kustomize 复用仓库的 Loki 配置、看板、数据源和采集器源码，生成带内容哈希的 ConfigMap。确认测试节点能拉取清单列出的镜像；如集群已有镜像缓存或镜像仓库，通过 Kustomize 的 `images` 指向既有镜像地址。
 
