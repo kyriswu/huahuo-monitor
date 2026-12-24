@@ -16,5 +16,5 @@ done
 sed -E "s/^(  retention_period: ).*/\1${retention_hours}h/" "$repo_root/loki/loki.yml" > "$workdir/base/loki/loki.yml"
 kubectl kustomize "$workdir/base" > "$workdir/overlay/monitoring-base.yaml"
 cp "$overlay_dir/kustomization.yaml" "$overlay_dir/local-storage.yaml" \
-   "$overlay_dir/pvc-bindings.yaml" "$workdir/overlay/"
+   "$overlay_dir/pvc-bindings.yaml" "$overlay_dir/node-exporter.yaml" "$workdir/overlay/"
 kubectl kustomize "$workdir/overlay"

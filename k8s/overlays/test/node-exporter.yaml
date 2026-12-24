@@ -1,0 +1,99 @@
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: huahuo-node-exporter
+  namespace: ns-monitoring
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: huahuo-node-exporter
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: huahuo-node-exporter
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        kubernetes.io/os: linux
+      tolerations:
+        - operator: Exists
+      imagePullSecrets:
+        - name: acr-credential-secret-aggregation
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: node-exporter
+          image: docker.io/prom/node-exporter:v1.10.2@sha256:3ac34ce007accad95afed72149e0d2b927b7e42fd1c866149b945b84737c62c3
+          args:
+            - --path.procfs=/host/proc
+            - --collector.disable-defaults
+            - --collector.cpu
+            - --collector.loadavg
+            - --collector.meminfo
+          ports:
+            - name: metrics
+              containerPort: 9100
+          readinessProbe:
+            httpGet:
+              path: /
+              port: metrics
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              cpu: 100m
+              memory: 64Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - {name: loadavg, mountPath: /host/proc/loadavg, readOnly: true}
+            - {name: stat, mountPath: /host/proc/stat, readOnly: true}
+            - {name: meminfo, mountPath: /host/proc/meminfo, readOnly: true}
+      volumes:
+        - name: loadavg
+          hostPath: {path: /proc/loadavg, type: File}
+        - name: stat
+          hostPath: {path: /proc/stat, type: File}
+        - name: meminfo
+          hostPath: {path: /proc/meminfo, type: File}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: huahuo-node-exporter
+  namespace: ns-monitoring
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: huahuo-node-exporter
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: prometheus
+      ports:
+        - {port: 9100, protocol: TCP}
+  egress: []
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: huahuo-node-exporter-discovery
+  namespace: ns-monitoring
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: huahuo-monitor-pod-discovery
+subjects:
+  - kind: ServiceAccount
+    name: prometheus
+    namespace: ns-monitoring
