@@ -140,6 +140,8 @@ spec:
                       path: 花火AI/HTTP 排查/http-request-details.json
                     - key: slow-requests.json
                       path: 花火AI/HTTP 排查/slow-requests.json
+                    - key: http-transfer.json
+                      path: 花火AI/HTTP 排查/http-transfer.json
               - configMap:
                   name: grafana-dashboards-agent
                   items:

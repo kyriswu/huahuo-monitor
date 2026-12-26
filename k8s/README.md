@@ -73,3 +73,9 @@ kubectl --context "$TEST_CONTEXT" -n ns-monitoring port-forward svc/prometheus 9
 在 Prometheus 检查 `up{job="kube-state-metrics"}` 和 `up{job="application"}`，在 Grafana Kubernetes 看板检查 Pod、工作负载与告警事件。Grafana Explore 可选 Loki 查看 `{job="kubernetes-events"} | logfmt | type="Warning"` 及业务日志。RDS 采集器的 /metrics 独立于外部 API 可用性，通过 `rds_slow_logs_last_success_timestamp_seconds` 检查真实同步。
 
 部署 FunASR API 后，检查 `up{job="application",service="huahuo-funasr",role="api-server",env="test"}`。目标来自 `app.kubernetes.io/name: huahuo-funasr` 的 Pod，容器名是 `api`，指标端点是 `:9464/metrics`。Pod 与 Prometheus 需能通过内网互通，指标端口无需公开。
+
+## 接口流量排行榜
+
+从服务总览或 HTTP 接口打开「接口流量排行榜」即可按来源筛选。默认汇总最近 24 小时的成功请求。安装包单独选择。Loki 当前最多回看 72 小时，长连接在结束后统计。费用按 0.8 元/GB 试算，包含内网调用，不能用于账单对账。
+
+看板消费入口侧每分钟输出的脱敏记录。Loki 标签为 `job=huahuo_http_transfer`、`env=test` 和固定枚举 `component`，每行只含 `endpoint`（方法和归一化路由）及 `n`（响应正文字节数）。入口主机上的 `huahuo-transfer.timer` 独立于看板发布。若看板无数据，先检查计时器和同名 service 的最近结果，再检查 Loki 服务地址与入口日志轮转。新增路由若显示为 `:other`，应在采集器的路由白名单补充模板，不要记录原始路径、参数、身份或正文。

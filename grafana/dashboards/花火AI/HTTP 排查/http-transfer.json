@@ -1,0 +1,786 @@
+{
+  "uid": "http-transfer",
+  "title": "接口流量排行榜",
+  "description": "测试入口完成的 2xx 响应正文，按方法和路由模板汇总。默认排除安装包。每分钟采集，SSE 结束后计入。图谱代理仅统计一层。未知路径归入 :other。最多查询最近 72 小时。包含可能的内网调用，不含报文头和 TLS 开销。",
+  "tags": [
+    "花火AI"
+  ],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 2,
+  "editable": false,
+  "graphTooltip": 1,
+  "refresh": "5m",
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "timepicker": {
+    "refresh_intervals": [
+      "1m",
+      "5m",
+      "15m"
+    ]
+  },
+  "annotations": {
+    "list": []
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "component",
+        "type": "custom",
+        "label": "流量来源",
+        "multi": true,
+        "query": "Server : server,Agent : agent,管理后台 : admin,Harness : harness,Mac 安装包 : download",
+        "options": [
+          {
+            "text": "Server",
+            "value": "server",
+            "selected": true
+          },
+          {
+            "text": "Agent",
+            "value": "agent",
+            "selected": true
+          },
+          {
+            "text": "管理后台",
+            "value": "admin",
+            "selected": true
+          },
+          {
+            "text": "Harness",
+            "value": "harness",
+            "selected": true
+          },
+          {
+            "text": "Mac 安装包",
+            "value": "download",
+            "selected": false
+          }
+        ],
+        "includeAll": true,
+        "allValue": ".*",
+        "current": {
+          "text": [
+            "Server",
+            "Agent",
+            "管理后台",
+            "Harness"
+          ],
+          "value": [
+            "server",
+            "agent",
+            "admin",
+            "harness"
+          ],
+          "selected": true
+        }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "时段响应量",
+      "type": "stat",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "description": "测试入口完成的 2xx 响应正文，按方法和路由模板汇总。默认排除安装包。每分钟采集，SSE 结束后计入。图谱代理仅统计一层。未知路径归入 :other。最多查询最近 72 小时。包含可能的内网调用，不含报文头和 TLS 开销。",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "decbytes",
+          "noValue": "暂无数据",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "decimals": 2
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum(sum_over_time({job=\"huahuo_http_transfer\",env=\"test\",component=~\"${component:pipe}\"} | json endpoint=\"endpoint\", n=\"n\" | unwrap n | __error__=\"\"[$__range]))",
+          "legendFormat": "",
+          "queryType": "instant",
+          "editorMode": "code"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "orientation": "horizontal",
+        "justifyMode": "center"
+      }
+    },
+    {
+      "id": 2,
+      "title": "完成请求",
+      "type": "stat",
+      "gridPos": {
+        "x": 6,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "description": "不计 OPTIONS 和非 2xx。",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "locale",
+          "noValue": "暂无数据",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum(count_over_time({job=\"huahuo_http_transfer\",env=\"test\",component=~\"${component:pipe}\"}[$__range]))",
+          "legendFormat": "",
+          "queryType": "instant",
+          "editorMode": "code"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "orientation": "horizontal",
+        "justifyMode": "center"
+      }
+    },
+    {
+      "id": 3,
+      "title": "单次平均",
+      "type": "stat",
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "description": "响应正文总量除以完成次数。",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "decbytes",
+          "noValue": "暂无数据",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "decimals": 2
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum(sum_over_time({job=\"huahuo_http_transfer\",env=\"test\",component=~\"${component:pipe}\"} | json endpoint=\"endpoint\", n=\"n\" | unwrap n | __error__=\"\"[$__range])) / sum(count_over_time({job=\"huahuo_http_transfer\",env=\"test\",component=~\"${component:pipe}\"}[$__range]))",
+          "legendFormat": "",
+          "queryType": "instant",
+          "editorMode": "code"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "orientation": "horizontal",
+        "justifyMode": "center"
+      }
+    },
+    {
+      "id": 4,
+      "title": "时段估算费用 · 元",
+      "type": "stat",
+      "gridPos": {
+        "x": 18,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "description": "假设全部按公网出网 0.8 元/GB 计费，按十进制换算，仅供优化比较。",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "暂无数据",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "decimals": 4
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum(sum_over_time({job=\"huahuo_http_transfer\",env=\"test\",component=~\"${component:pipe}\"} | json endpoint=\"endpoint\", n=\"n\" | unwrap n | __error__=\"\"[$__range])) * 0.8 / 1000000000",
+          "legendFormat": "",
+          "queryType": "instant",
+          "editorMode": "code"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "orientation": "horizontal",
+        "justifyMode": "center"
+      }
+    },
+    {
+      "id": 5,
+      "title": "接口流量排行榜 · 点击列名排序",
+      "type": "table",
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 24,
+        "h": 15
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "description": "测试入口完成的 2xx 响应正文，按方法和路由模板汇总。默认排除安装包。每分钟采集，SSE 结束后计入。图谱代理仅统计一层。未知路径归入 :other。最多查询最近 72 小时。包含可能的内网调用，不含报文头和 TLS 开销。 P95 为所选时段单次响应正文的第 95 百分位。",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "暂无数据",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "decimals": 2
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "请求方法与接口"
+            },
+            "properties": [
+              {
+                "id": "custom.filterable",
+                "value": true
+              },
+              {
+                "id": "custom.wrapText",
+                "value": true
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "总流量"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "decbytes"
+              },
+              {
+                "id": "custom.width",
+                "value": 220
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "gauge",
+                  "mode": "basic"
+                }
+              },
+              {
+                "id": "min",
+                "value": 0
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "请求次数"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "locale"
+              },
+              {
+                "id": "custom.width",
+                "value": 146
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "平均返回"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "decbytes"
+              },
+              {
+                "id": "custom.width",
+                "value": 146
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "P95"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "decbytes"
+              },
+              {
+                "id": "custom.width",
+                "value": 146
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "label_replace(sum by(endpoint)(sum_over_time({job=\"huahuo_http_transfer\",env=\"test\",component=~\"${component:pipe}\"} | json endpoint=\"endpoint\", n=\"n\" | unwrap n | __error__=\"\"[$__range])), \"measure\", \"总流量\", \"endpoint\", \".*\")",
+          "legendFormat": "",
+          "queryType": "instant",
+          "editorMode": "code"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "label_replace(sum by(endpoint)(count_over_time({job=\"huahuo_http_transfer\",env=\"test\",component=~\"${component:pipe}\"} | json endpoint=\"endpoint\" | __error__=\"\"[$__range])), \"measure\", \"请求次数\", \"endpoint\", \".*\")",
+          "legendFormat": "",
+          "queryType": "instant",
+          "editorMode": "code"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "label_replace(avg_over_time({job=\"huahuo_http_transfer\",env=\"test\",component=~\"${component:pipe}\"} | json endpoint=\"endpoint\", n=\"n\" | unwrap n | __error__=\"\"[$__range]) by(endpoint), \"measure\", \"平均返回\", \"endpoint\", \".*\")",
+          "legendFormat": "",
+          "queryType": "instant",
+          "editorMode": "code"
+        },
+        {
+          "refId": "D",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "label_replace(quantile_over_time(0.95,{job=\"huahuo_http_transfer\",env=\"test\",component=~\"${component:pipe}\"} | json endpoint=\"endpoint\", n=\"n\" | unwrap n | __error__=\"\"[$__range]) by(endpoint), \"measure\", \"P95\", \"endpoint\", \".*\")",
+          "legendFormat": "",
+          "queryType": "instant",
+          "editorMode": "code"
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "sortBy": [
+          {
+            "displayName": "总流量",
+            "desc": true
+          }
+        ]
+      },
+      "transformations": [
+        {
+          "id": "labelsToFields",
+          "options": {
+            "mode": "columns",
+            "valueLabel": "measure"
+          }
+        },
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "endpoint": "请求方法与接口"
+            },
+            "indexByName": {
+              "endpoint": 0,
+              "总流量": 1,
+              "请求次数": 2,
+              "平均返回": 3,
+              "P95": 4
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "各来源流量 · 滚动 5 分钟",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 19,
+        "w": 24,
+        "h": 9
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "description": "每个采样点统计此前 5 分钟内完成的响应。",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "decbytes",
+          "noValue": "暂无数据",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": false,
+            "axisBorderShow": false,
+            "axisPlacement": "auto",
+            "scaleDistribution": {
+              "type": "linear"
+            }
+          },
+          "decimals": 2
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "api-server"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "API 服务"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "admin"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "管理端"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "purple"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "worker"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "后台处理"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "green"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "scheduler"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "定时任务"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "agent"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Agent"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum by(component)(sum_over_time({job=\"huahuo_http_transfer\",env=\"test\",component=~\"${component:pipe}\"} | json n=\"n\" | unwrap n | __error__=\"\" [5m]))",
+          "legendFormat": "{{component}}",
+          "queryType": "range",
+          "editorMode": "code"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "interval": "1m"
+    }
+  ],
+  "links": [
+    {
+      "title": "HTTP 接口",
+      "type": "link",
+      "url": "/d/huahuo-server",
+      "keepTime": true,
+      "includeVars": true
+    },
+    {
+      "title": "Agent 运行与模型",
+      "type": "link",
+      "url": "/d/agent-runtime",
+      "keepTime": true,
+      "includeVars": true
+    },
+    {
+      "title": "Server 任务与依赖",
+      "type": "link",
+      "url": "/d/server-workloads",
+      "keepTime": true,
+      "includeVars": true
+    },
+    {
+      "title": "平台采集",
+      "type": "link",
+      "url": "/d/prometheus-health",
+      "keepTime": true,
+      "includeVars": true
+    },
+    {
+      "title": "Grafana Explore",
+      "type": "link",
+      "url": "/explore",
+      "targetBlank": true
+    }
+  ]
+}

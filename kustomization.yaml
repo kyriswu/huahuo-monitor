@@ -36,6 +36,7 @@ configMapGenerator:
       - grafana/dashboards/花火AI/HTTP 排查/huahuo-server.json
       - grafana/dashboards/花火AI/HTTP 排查/http-request-details.json
       - grafana/dashboards/花火AI/HTTP 排查/slow-requests.json
+      - grafana/dashboards/花火AI/HTTP 排查/http-transfer.json
   - name: grafana-dashboards-agent
     files:
       - grafana/dashboards/花火AI/Agent/agent-runtime.json
