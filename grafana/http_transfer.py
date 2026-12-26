@@ -44,15 +44,17 @@ def build_http_transfer(save, panel, field, loki):
     ]
     ranking = make(5, '接口流量排行榜 · 点击列名排序', 'table', (0, 4, 24, 15),
                    measures[0][1], 'short', notes + ' P95 为所选时段单次响应正文的第 95 百分位。')
-    ranking['targets'] = [
-        target(f'label_replace({expr}, "measure", "{name}", "endpoint", ".*")', ref)
-        for ref, (name, expr, _) in zip('ABCD', measures)]
+    # All four instant queries must expose the same label set. A separate
+    # measure label becomes a join key and splits one endpoint into four rows.
+    ranking['targets'] = [target(expr, ref) for ref, (_, expr, _) in zip('ABCD', measures)]
+    columns = {'endpoint': '请求方法与接口'}
+    columns.update({f'Value #{ref}': name for ref, (name, _, _) in zip('ABCD', measures)})
     ranking['transformations'] = [
-        {'id': 'labelsToFields', 'options': {'mode': 'columns', 'valueLabel': 'measure'}},
+        {'id': 'labelsToFields', 'options': {'mode': 'columns'}},
         {'id': 'merge', 'options': {}},
-        {'id': 'organize', 'options': {
-            'excludeByName': {'Time': True}, 'renameByName': {'endpoint': '请求方法与接口'},
-            'indexByName': {k: i for i, k in enumerate(['endpoint'] + [m[0] for m in measures])}}},
+        {'id': 'filterFieldsByName', 'options': {'include': {'names': list(columns)}}},
+        {'id': 'organize', 'options': {'renameByName': columns,
+                                       'indexByName': {k: i for i, k in enumerate(columns)}}},
     ]
     ranking['options'] = {'showHeader': True, 'cellHeight': 'sm', 'sortBy': [{'displayName': '总流量', 'desc': True}]}
     field(ranking, '请求方法与接口', {'custom.filterable': True, 'custom.wrapText': True})
