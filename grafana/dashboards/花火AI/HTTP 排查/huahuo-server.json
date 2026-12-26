@@ -1874,7 +1874,7 @@
     {
       "title": "接口流量排行榜",
       "type": "link",
-      "url": "/d/http-transfer",
+      "url": "/d/http-transfer?${env:queryparam}",
       "keepTime": false
     },
     {

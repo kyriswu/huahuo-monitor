@@ -1,18 +1,75 @@
 """Rank completed ingress responses using only sanitized transfer records."""
+
+BUSINESS_COMPONENTS = [('Server', 'server'), ('Agent', 'agent'), ('管理后台', 'admin'),
+                       ('Harness', 'harness')]
+YUAN_PER_GB = 0.8
+BYTES_PER_GB = 1_000_000_000
+
+
+def transfer_source(components):
+    return f'{{job="huahuo_http_transfer",env=~"$env",component=~"{components}"}}'
+
+
+def response_bytes(source):
+    return 'sum(sum_over_time(' + source + ' | json n="n" | unwrap n | __error__="" [$__range]))'
+
+
+def transfer_overview(panel, click_link, loki, logs_enabled):
+    if not logs_enabled:
+        return [{'id': 30, 'type': 'text', 'title': '出网成本与入口响应流量',
+                 'gridPos': {'x': 0, 'y': 0, 'w': 24, 'h': 4},
+                 'options': {'mode': 'markdown', 'content': '当前配置未启用入口流量日志。'}}]
+
+    components = [value for _, value in BUSINESS_COMPONENTS]
+    total = response_bytes(transfer_source('|'.join(components)))
+    link = ('/d/http-transfer?from=${__from}&to=${__to}&${env:queryparam}'
+            + ''.join('&var-component=' + value for value in components))
+    coverage = ('按环境汇总 Server、Agent、管理后台和 Harness 入口的 2xx 响应正文字节，'
+                '排除安装包和 OPTIONS。仅覆盖所选时段内仍保留的入口日志，最多 72 小时。')
+    volume = panel(31, '入口响应流量', 'stat', (12, 0, 12, 4), total, 'decbytes',
+                   coverage, no_value='无入口流量样本')
+    volume['datasource'] = loki
+    volume['targets'] = [{'refId': 'A', 'datasource': loki, 'expr': total,
+                          'legendFormat': 'bytes', 'queryType': 'instant', 'editorMode': 'code'}]
+    volume['fieldConfig']['defaults'].update(decimals=2, displayName='成功响应正文 · 最多 72 小时')
+
+    # The cost uses the bytes already returned to its sibling panel on each refresh.
+    shared = {'type': 'datasource', 'uid': '-- Dashboard --'}
+    cost = panel(30, '预估出网成本', 'stat', (0, 0, 12, 4), '', 'prefix:¥',
+                 f'将入口响应流量按 {YUAN_PER_GB} 元/GB（十进制）折算。流量含内网调用，实际账单以供应商为准。',
+                 no_value='无入口流量样本')
+    cost['datasource'] = shared
+    cost['targets'] = [{'refId': 'A', 'datasource': shared, 'panelId': volume['id'], 'withTransforms': False}]
+    cost['transformations'] = [{'id': 'calculateField', 'options': {
+        'mode': 'binary', 'binary': {'left': {'matcher': {'id': 'byType', 'options': 'number'}},
+                                     'operator': '*', 'right': {'fixed': str(YUAN_PER_GB / BYTES_PER_GB)}},
+        'alias': '预估出网成本', 'replaceFields': True}}]
+    cost['fieldConfig']['defaults'].update(decimals=4, displayName=f'{YUAN_PER_GB} 元/GB · 最多 72 小时')
+    for item in (cost, volume):
+        click_link(item, '按接口查看同一时段的流量和费用', link)
+    return [cost, volume]
+
+
 def build_http_transfer(save, panel, field, loki):
-    options = [('Server', 'server'), ('Agent', 'agent'), ('管理后台', 'admin'),
-               ('Harness', 'harness'), ('Mac 安装包', 'download')]
+    env_variable = {
+        'name': 'env', 'label': '环境', 'type': 'query', 'datasource': loki,
+        'query': {'type': 1, 'label': 'env', 'stream': '{job="huahuo_http_transfer"}',
+                  'refId': 'LokiVariableQueryEditor-VariableQuery'},
+        'refresh': 2, 'multi': True, 'includeAll': True, 'allValue': '.+', 'sort': 1,
+        'current': {'text': ['test'], 'value': ['test'], 'selected': True}, 'options': [],
+    }
+    options = BUSINESS_COMPONENTS + [('Mac 安装包', 'download')]
     components = {
         'name': 'component', 'type': 'custom', 'label': '流量来源', 'multi': True,
         'query': ','.join(f'{k} : {v}' for k, v in options),
-        'options': [{'text': k, 'value': v, 'selected': i < 4} for i, (k, v) in enumerate(options)],
+        'options': [{'text': k, 'value': v, 'selected': (k, v) in BUSINESS_COMPONENTS} for k, v in options],
         'includeAll': True, 'allValue': '.*',
-        'current': {'text': [k for k, _ in options[:4]], 'value': [v for _, v in options[:4]], 'selected': True},
+        'current': {'text': [k for k, _ in BUSINESS_COMPONENTS], 'value': [v for _, v in BUSINESS_COMPONENTS], 'selected': True},
     }
-    source = '{job="huahuo_http_transfer",env="test",component=~"${component:pipe}"}'
+    source = transfer_source('${component:pipe}')
     selected = source + ' | json endpoint="endpoint" | __error__=""'
     size = source + ' | json endpoint="endpoint", n="n" | unwrap n | __error__=""'
-    total = 'sum(sum_over_time(' + size + '[$__range]))'
+    total = response_bytes(source)
     count = 'sum(count_over_time(' + source + '[$__range]))'
 
     def target(expr, ref='A', legend='', instant=True):
@@ -26,15 +83,15 @@ def build_http_transfer(save, panel, field, loki):
         item['fieldConfig']['defaults']['decimals'] = decimals
         return item
 
-    notes = ('测试入口完成的 2xx 响应正文，按方法和路由模板汇总。默认排除安装包。'
+    notes = ('所选环境入口完成的 2xx 响应正文，按方法和路由模板汇总。默认排除安装包。'
              '每分钟采集，SSE 结束后计入。图谱代理仅统计一层。未知路径归入 :other。'
              '最多查询最近 72 小时。包含可能的内网调用，不含报文头和 TLS 开销。')
     panels = [
         make(1, '时段响应量', 'stat', (0, 0, 6, 4), total, 'decbytes', notes),
         make(2, '完成请求', 'stat', (6, 0, 6, 4), count, 'locale', '不计 OPTIONS 和非 2xx。', 0),
         make(3, '单次平均', 'stat', (12, 0, 6, 4), total + ' / ' + count, 'decbytes', '响应正文总量除以完成次数。'),
-        make(4, '时段估算费用 · 元', 'stat', (18, 0, 6, 4), total + ' * 0.8 / 1000000000',
-             'none', '假设全部按公网出网 0.8 元/GB 计费，按十进制换算，仅供优化比较。', 4),
+        make(4, '时段估算费用 · 元', 'stat', (18, 0, 6, 4), total + f' * {YUAN_PER_GB} / {BYTES_PER_GB}',
+             'none', f'假设全部按公网出网 {YUAN_PER_GB} 元/GB 计费，按十进制换算，仅供优化比较。', 4),
     ]
     measures = [
         ('总流量', 'sum by(endpoint)(sum_over_time(' + size + '[$__range]))', 'decbytes'),
@@ -71,4 +128,4 @@ def build_http_transfer(save, panel, field, loki):
     chart['targets'] = [target(trend, legend='{{component}}', instant=False)]
     chart['interval'] = '1m'
     panels.append(chart)
-    save('http-transfer', '接口流量排行榜', panels, 'business', [components], notes)
+    save('http-transfer', '接口流量排行榜', panels, 'business', [env_variable, components], notes)

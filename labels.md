@@ -55,7 +55,7 @@ Agent 约从北京时间 2026-11-17 20:37 开始被 Prometheus 采集；采集�
 
 | 目录 | UID / 内容 |
 | --- | --- |
-| 花火AI 根目录 | monitoring-overview：默认首页，两级 HTTP 环形图、请求/慢请求及四张 Agent/Server 摘要卡 |
+| 花火AI 根目录 | monitoring-overview：默认首页，展示预估出网成本、响应流量、P95 延迟、QPS 和 5xx 错误率。请求构成、Agent/Server 及采集明细可展开查看 |
 | 花火AI / HTTP 排查 | huahuo-server：HTTP 接口分析；http-errors；slow-requests；http-request-details |
 | 花火AI / Agent | agent-runtime：运行与模型 |
 | 花火AI / Server | server-workloads：任务与依赖；database-slow-sql：数据库慢查询 |
