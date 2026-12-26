@@ -14,40 +14,56 @@ def response_bytes(source):
     return 'sum(sum_over_time(' + source + ' | json n="n" | unwrap n | __error__="" [$__range]))'
 
 
-def transfer_overview(panel, click_link, loki, logs_enabled):
+def endpoint_bytes(size):
+    return 'sum by(endpoint)(sum_over_time(' + size + '[$__range]))'
+
+
+def transfer_overview(panel, field, click_link, loki, logs_enabled):
     if not logs_enabled:
-        return [{'id': 30, 'type': 'text', 'title': '出网成本与入口响应流量',
-                 'gridPos': {'x': 0, 'y': 0, 'w': 24, 'h': 4},
+        return [{'id': 30, 'type': 'text', 'title': '入口响应流量',
+                 'gridPos': {'x': 0, 'y': 0, 'w': 12, 'h': 12},
                  'options': {'mode': 'markdown', 'content': '当前配置未启用入口流量日志。'}}]
 
     components = [value for _, value in BUSINESS_COMPONENTS]
-    total = response_bytes(transfer_source('|'.join(components)))
+    source = transfer_source('|'.join(components))
     link = ('/d/http-transfer?from=${__from}&to=${__to}&${env:queryparam}'
             + ''.join('&var-component=' + value for value in components))
     coverage = ('按环境汇总 Server、Agent、管理后台和 Harness 入口的 2xx 响应正文字节，'
                 '排除安装包和 OPTIONS。仅覆盖所选时段内仍保留的入口日志，最多 72 小时。')
-    volume = panel(31, '入口响应流量', 'stat', (12, 0, 12, 4), total, 'decbytes',
+    size = source + ' | json endpoint="endpoint", n="n" | unwrap n | __error__=""'
+    top10 = f'topk(10, {endpoint_bytes(size)} > 0)'
+    ranking = panel(30, '接口出网流量 Top 10', 'table', (0, 0, 12, 12),
+                    top10, 'decbytes',
+                    coverage + ' 按请求方法和归一化路径汇总，含可能的内网调用。',
+                    no_value='无入口流量样本')
+    ranking['datasource'] = loki
+    ranking['targets'] = [{'refId': 'A', 'datasource': loki, 'expr': top10,
+                           'queryType': 'instant', 'editorMode': 'code'}]
+    columns = {'endpoint': '接口', 'Value #A': '响应流量'}
+    ranking['transformations'] = [
+        {'id': 'labelsToFields', 'options': {'mode': 'columns'}},
+        {'id': 'merge', 'options': {}},
+        {'id': 'filterFieldsByName', 'options': {'include': {'names': list(columns)}}},
+        {'id': 'organize', 'options': {'renameByName': columns,
+                                       'indexByName': {'endpoint': 0, 'Value #A': 1}}},
+    ]
+    ranking['options'] = {'showHeader': True, 'cellHeight': 'sm',
+                          'sortBy': [{'displayName': '响应流量', 'desc': True}]}
+    field(ranking, '接口', {'unit': 'string'})
+    field(ranking, '响应流量', {'custom.width': 150, 'decimals': 2, 'min': 0,
+                                 'custom.cellOptions': {'type': 'gauge', 'mode': 'basic'},
+                                 'color': {'mode': 'fixed', 'fixedColor': 'blue'}})
+
+    total = response_bytes(source)
+    volume = panel(31, '入口响应流量', 'stat', (12, 0, 6, 6), total, 'decbytes',
                    coverage, no_value='无入口流量样本')
     volume['datasource'] = loki
     volume['targets'] = [{'refId': 'A', 'datasource': loki, 'expr': total,
                           'legendFormat': 'bytes', 'queryType': 'instant', 'editorMode': 'code'}]
-    volume['fieldConfig']['defaults'].update(decimals=2, displayName='成功响应正文 · 最多 72 小时')
+    volume['fieldConfig']['defaults'].update(decimals=2, displayName='成功响应正文 · 72 小时内')
 
-    # The cost uses the bytes already returned to its sibling panel on each refresh.
-    shared = {'type': 'datasource', 'uid': '-- Dashboard --'}
-    cost = panel(30, '预估出网成本', 'stat', (0, 0, 12, 4), '', 'prefix:¥',
-                 f'将入口响应流量按 {YUAN_PER_GB} 元/GB（十进制）折算。流量含内网调用，实际账单以供应商为准。',
-                 no_value='无入口流量样本')
-    cost['datasource'] = shared
-    cost['targets'] = [{'refId': 'A', 'datasource': shared, 'panelId': volume['id'], 'withTransforms': False}]
-    cost['transformations'] = [{'id': 'calculateField', 'options': {
-        'mode': 'binary', 'binary': {'left': {'matcher': {'id': 'byType', 'options': 'number'}},
-                                     'operator': '*', 'right': {'fixed': str(YUAN_PER_GB / BYTES_PER_GB)}},
-        'alias': '预估出网成本', 'replaceFields': True}}]
-    cost['fieldConfig']['defaults'].update(decimals=4, displayName=f'{YUAN_PER_GB} 元/GB · 最多 72 小时')
-    for item in (cost, volume):
-        click_link(item, '按接口查看同一时段的流量和费用', link)
-    return [cost, volume]
+    click_link(volume, '查看全部接口流量', link)
+    return [ranking, volume]
 
 
 def build_http_transfer(save, panel, field, loki):
@@ -94,7 +110,7 @@ def build_http_transfer(save, panel, field, loki):
              'none', f'假设全部按公网出网 {YUAN_PER_GB} 元/GB 计费，按十进制换算，仅供优化比较。', 4),
     ]
     measures = [
-        ('总流量', 'sum by(endpoint)(sum_over_time(' + size + '[$__range]))', 'decbytes'),
+        ('总流量', endpoint_bytes(size), 'decbytes'),
         ('请求次数', 'sum by(endpoint)(count_over_time(' + selected + '[$__range]))', 'locale'),
         ('平均返回', 'avg_over_time(' + size + '[$__range]) by(endpoint)', 'decbytes'),
         ('P95', 'quantile_over_time(0.95,' + size + '[$__range]) by(endpoint)', 'decbytes'),

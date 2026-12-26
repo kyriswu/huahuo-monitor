@@ -1,7 +1,7 @@
 {
   "uid": "monitoring-overview",
   "title": "花火AI 服务总览",
-  "description": "首行按环境汇总预估出网成本和入口响应流量。HTTP 延迟、QPS 和 5xx 错误率还可按服务、主机、请求分类和业务分组筛选。",
+  "description": "按环境展示接口出网流量 Top 10 和入口响应总量。HTTP 延迟、QPS 和 5xx 错误率还可按服务、主机、请求分类和业务分组筛选。",
   "tags": [
     "花火AI"
   ],
@@ -257,26 +257,25 @@
   "panels": [
     {
       "id": 30,
-      "title": "预估出网成本",
-      "type": "stat",
+      "title": "接口出网流量 Top 10",
+      "type": "table",
       "gridPos": {
         "x": 0,
         "y": 0,
         "w": 12,
-        "h": 4
+        "h": 12
       },
       "datasource": {
-        "type": "datasource",
-        "uid": "-- Dashboard --"
+        "type": "loki",
+        "uid": "loki"
       },
-      "description": "将入口响应流量按 0.8 元/GB（十进制）折算。流量含内网调用，实际账单以供应商为准。",
+      "description": "按环境汇总 Server、Agent、管理后台和 Harness 入口的 2xx 响应正文字节，排除安装包和 OPTIONS。仅覆盖所选时段内仍保留的入口日志，最多 72 小时。 按请求方法和归一化路径汇总，含可能的内网调用。",
       "fieldConfig": {
         "defaults": {
-          "unit": "prefix:¥",
+          "unit": "decbytes",
           "noValue": "无入口流量样本",
           "color": {
-            "mode": "fixed",
-            "fixedColor": "blue"
+            "mode": "palette-classic"
           },
           "thresholds": {
             "mode": "absolute",
@@ -286,68 +285,112 @@
                 "value": null
               }
             ]
-          },
-          "decimals": 4,
-          "displayName": "0.8 元/GB · 最多 72 小时",
-          "links": [
-            {
-              "title": "按接口查看同一时段的流量和费用",
-              "url": "/d/http-transfer?from=${__from}&to=${__to}&${env:queryparam}&var-component=server&var-component=agent&var-component=admin&var-component=harness",
-              "oneClick": true
-            }
-          ]
+          }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "接口"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "string"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "响应流量"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 150
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              },
+              {
+                "id": "min",
+                "value": 0
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "gauge",
+                  "mode": "basic"
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              }
+            ]
+          }
+        ]
       },
       "targets": [
         {
           "refId": "A",
           "datasource": {
-            "type": "datasource",
-            "uid": "-- Dashboard --"
+            "type": "loki",
+            "uid": "loki"
           },
-          "panelId": 31,
-          "withTransforms": false
+          "expr": "topk(10, sum by(endpoint)(sum_over_time({job=\"huahuo_http_transfer\",env=~\"$env\",component=~\"server|agent|admin|harness\"} | json endpoint=\"endpoint\", n=\"n\" | unwrap n | __error__=\"\"[$__range])) > 0)",
+          "queryType": "instant",
+          "editorMode": "code"
         }
       ],
       "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "value",
-        "graphMode": "none",
-        "textMode": "value_and_name",
-        "orientation": "vertical",
-        "justifyMode": "center",
-        "wideLayout": false,
-        "text": {
-          "titleSize": 13,
-          "valueSize": 36
-        }
+        "showHeader": true,
+        "cellHeight": "sm",
+        "sortBy": [
+          {
+            "displayName": "响应流量",
+            "desc": true
+          }
+        ]
       },
       "transformations": [
         {
-          "id": "calculateField",
+          "id": "labelsToFields",
           "options": {
-            "mode": "binary",
-            "binary": {
-              "left": {
-                "matcher": {
-                  "id": "byType",
-                  "options": "number"
-                }
-              },
-              "operator": "*",
-              "right": {
-                "fixed": "8e-10"
-              }
+            "mode": "columns"
+          }
+        },
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "filterFieldsByName",
+          "options": {
+            "include": {
+              "names": [
+                "endpoint",
+                "Value #A"
+              ]
+            }
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "renameByName": {
+              "endpoint": "接口",
+              "Value #A": "响应流量"
             },
-            "alias": "预估出网成本",
-            "replaceFields": true
+            "indexByName": {
+              "endpoint": 0,
+              "Value #A": 1
+            }
           }
         }
       ]
@@ -359,8 +402,8 @@
       "gridPos": {
         "x": 12,
         "y": 0,
-        "w": 12,
-        "h": 4
+        "w": 6,
+        "h": 6
       },
       "datasource": {
         "type": "loki",
@@ -385,10 +428,10 @@
             ]
           },
           "decimals": 2,
-          "displayName": "成功响应正文 · 最多 72 小时",
+          "displayName": "成功响应正文 · 72 小时内",
           "links": [
             {
-              "title": "按接口查看同一时段的流量和费用",
+              "title": "查看全部接口流量",
               "url": "/d/http-transfer?from=${__from}&to=${__to}&${env:queryparam}&var-component=server&var-component=agent&var-component=admin&var-component=harness",
               "oneClick": true
             }
@@ -434,10 +477,10 @@
       "title": "P95 响应延迟",
       "type": "stat",
       "gridPos": {
-        "x": 0,
-        "y": 4,
-        "w": 8,
-        "h": 4
+        "x": 18,
+        "y": 0,
+        "w": 6,
+        "h": 6
       },
       "datasource": {
         "type": "prometheus",
@@ -462,7 +505,7 @@
             ]
           },
           "decimals": 1,
-          "displayName": "所选时段 · 完整响应",
+          "displayName": "所选时段",
           "links": [
             {
               "title": "查看接口延迟分布",
@@ -503,7 +546,7 @@
         "wideLayout": false,
         "text": {
           "titleSize": 13,
-          "valueSize": 36
+          "valueSize": 26
         }
       }
     },
@@ -512,10 +555,10 @@
       "title": "请求 QPS",
       "type": "stat",
       "gridPos": {
-        "x": 8,
-        "y": 4,
-        "w": 8,
-        "h": 4
+        "x": 12,
+        "y": 6,
+        "w": 6,
+        "h": 6
       },
       "datasource": {
         "type": "prometheus",
@@ -540,7 +583,7 @@
             ]
           },
           "decimals": 3,
-          "displayName": "近 5 分钟均值",
+          "displayName": "5 分钟均值",
           "links": [
             {
               "title": "查看接口请求速率",
@@ -581,7 +624,7 @@
         "wideLayout": false,
         "text": {
           "titleSize": 13,
-          "valueSize": 36
+          "valueSize": 26
         }
       }
     },
@@ -590,10 +633,10 @@
       "title": "HTTP 5xx 错误率",
       "type": "stat",
       "gridPos": {
-        "x": 16,
-        "y": 4,
-        "w": 8,
-        "h": 4
+        "x": 18,
+        "y": 6,
+        "w": 6,
+        "h": 6
       },
       "datasource": {
         "type": "prometheus",
@@ -618,7 +661,7 @@
             ]
           },
           "decimals": 2,
-          "displayName": "所选时段 · 5xx / 已完成请求",
+          "displayName": "所选时段",
           "mappings": [
             {
               "type": "value",
@@ -680,7 +723,7 @@
         "wideLayout": false,
         "text": {
           "titleSize": 13,
-          "valueSize": 36
+          "valueSize": 26
         }
       }
     },
@@ -690,9 +733,9 @@
       "type": "timeseries",
       "gridPos": {
         "x": 0,
-        "y": 8,
+        "y": 12,
         "w": 8,
-        "h": 8
+        "h": 7
       },
       "datasource": {
         "type": "prometheus",
@@ -862,9 +905,9 @@
       "type": "timeseries",
       "gridPos": {
         "x": 8,
-        "y": 8,
+        "y": 12,
         "w": 8,
-        "h": 8
+        "h": 7
       },
       "datasource": {
         "type": "prometheus",
@@ -1036,9 +1079,9 @@
       "type": "timeseries",
       "gridPos": {
         "x": 16,
-        "y": 8,
+        "y": 12,
         "w": 8,
-        "h": 8
+        "h": 7
       },
       "datasource": {
         "type": "prometheus",
@@ -1211,7 +1254,7 @@
       "collapsed": true,
       "gridPos": {
         "x": 0,
-        "y": 16,
+        "y": 19,
         "w": 24,
         "h": 1
       },
@@ -1222,7 +1265,7 @@
           "type": "stat",
           "gridPos": {
             "x": 0,
-            "y": 17,
+            "y": 20,
             "w": 8,
             "h": 4
           },
@@ -1287,7 +1330,7 @@
           "type": "stat",
           "gridPos": {
             "x": 8,
-            "y": 17,
+            "y": 20,
             "w": 8,
             "h": 4
           },
@@ -1359,7 +1402,7 @@
           "type": "stat",
           "gridPos": {
             "x": 16,
-            "y": 17,
+            "y": 20,
             "w": 8,
             "h": 4
           },
@@ -1431,7 +1474,7 @@
           "type": "piechart",
           "gridPos": {
             "x": 0,
-            "y": 21,
+            "y": 24,
             "w": 8,
             "h": 8
           },
@@ -1577,7 +1620,7 @@
           "type": "piechart",
           "gridPos": {
             "x": 8,
-            "y": 21,
+            "y": 24,
             "w": 8,
             "h": 8
           },
@@ -1662,7 +1705,7 @@
           "type": "bargauge",
           "gridPos": {
             "x": 16,
-            "y": 21,
+            "y": 24,
             "w": 8,
             "h": 8
           },
@@ -1790,7 +1833,7 @@
           "type": "timeseries",
           "gridPos": {
             "x": 0,
-            "y": 29,
+            "y": 32,
             "w": 10,
             "h": 8
           },
@@ -1966,7 +2009,7 @@
           "type": "table",
           "gridPos": {
             "x": 10,
-            "y": 29,
+            "y": 32,
             "w": 14,
             "h": 8
           },
@@ -2296,7 +2339,7 @@
       "collapsed": true,
       "gridPos": {
         "x": 0,
-        "y": 17,
+        "y": 20,
         "w": 24,
         "h": 1
       },
@@ -2307,7 +2350,7 @@
           "type": "stat",
           "gridPos": {
             "x": 0,
-            "y": 18,
+            "y": 21,
             "w": 6,
             "h": 4
           },
@@ -2379,7 +2422,7 @@
           "type": "stat",
           "gridPos": {
             "x": 6,
-            "y": 18,
+            "y": 21,
             "w": 6,
             "h": 4
           },
@@ -2451,7 +2494,7 @@
           "type": "stat",
           "gridPos": {
             "x": 12,
-            "y": 18,
+            "y": 21,
             "w": 6,
             "h": 4
           },
@@ -2523,7 +2566,7 @@
           "type": "stat",
           "gridPos": {
             "x": 18,
-            "y": 18,
+            "y": 21,
             "w": 6,
             "h": 4
           },
@@ -2598,7 +2641,7 @@
       "collapsed": true,
       "gridPos": {
         "x": 0,
-        "y": 18,
+        "y": 21,
         "w": 24,
         "h": 1
       },
@@ -2609,7 +2652,7 @@
           "type": "stat",
           "gridPos": {
             "x": 0,
-            "y": 19,
+            "y": 22,
             "w": 5,
             "h": 7
           },
@@ -2688,7 +2731,7 @@
           "type": "table",
           "gridPos": {
             "x": 5,
-            "y": 19,
+            "y": 22,
             "w": 19,
             "h": 7
           },

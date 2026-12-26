@@ -566,11 +566,11 @@ overview = build_http_overview(panel, table, field, query, semantic, request_bar
                                latency_line, click_link, APP, HTTP_APP, TARGET,
                                request_count, zero, p95, slow_count, slow_url,
                                error_url, slow_table, SCOPES, classify_business)
-overview.extend(transfer_overview(panel, click_link, LOKI, LOGS_ENABLED))
+overview.extend(transfer_overview(panel, field, click_link, LOKI, LOGS_ENABLED))
 for item in overview:
     if item['type'] == 'stat':
         item['options'].update(textMode='value_and_name', orientation='vertical', wideLayout=False,
-                               text={'titleSize': 13, 'valueSize': 36})
+                               text={'titleSize': 13, 'valueSize': 36 if item['id'] == 31 else 26})
 
 # Project entry points summarize business layers without mixing their counters.
 agent_sel = APP + ',service="huahuo-agent"'
@@ -580,15 +580,15 @@ fresh = f'(time() - task_backlog_observed_timestamp_seconds{{{scheduler_sel}}} <
 oldest = (f'max(task_oldest_waiting_seconds{{{scheduler_sel}}} '
           f'and on (job,instance,exported_env,service,role,queue) {fresh})')
 summary = [
-    panel(24, 'Agent 运行终态 · 时段', 'stat', (0, 18, 6, 4),
+    panel(24, 'Agent 运行终态 · 时段', 'stat', (0, 21, 6, 4),
           f'sum(increase(agent_runs_total{{{agent_sel}}}[$__range]))',
           description='原生运行终态的采样增量，不与 HTTP、执行段或模型调用相加。只含开始抓取后的增量。', no_value='无终态样本'),
-    panel(25, 'Agent 首文本 P95', 'stat', (6, 18, 6, 4),
+    panel(25, 'Agent 首文本 P95', 'stat', (6, 21, 6, 4),
           f'histogram_quantile(0.95,sum by (le) (increase(agent_time_to_first_text_seconds_bucket{{{agent_sel}}}[$__range])))', 's',
           '初始运行开始到第一个非空文本，包含工具等待；非 HTTP/SSE 生命周期。', no_value='无首文本样本'),
-    panel(26, '最老可执行任务等待', 'stat', (12, 18, 6, 4), oldest, 's',
+    panel(26, '最老可执行任务等待', 'stat', (12, 21, 6, 4), oldest, 's',
           'Server 各队列中已到期任务的最长等待时间，仅取 60 秒内更新的快照。', no_value='无新鲜队列快照'),
-    panel(27, 'Server 任务终态 · 时段', 'stat', (18, 18, 6, 4),
+    panel(27, 'Server 任务终态 · 时段', 'stat', (18, 21, 6, 4),
           f'sum(increase(task_terminal_total{{{server_sel}}}[$__range]))',
           description='已提交的任务终态，不是处理尝试次数，也不是本时段创建任务的成功率。', no_value='无终态样本')]
 summary[1]['fieldConfig']['defaults']['decimals'] = 2
@@ -596,10 +596,10 @@ for i,p in enumerate(summary):
     click_link(p, '查看业务层详情', ('/d/agent-runtime' if i < 2 else '/d/server-workloads') +
                '?from=${__from}&to=${__to}&${env:queryparam}&${host:queryparam}')
 overview.append({'id': 23, 'title': 'Agent 运行与 Server 任务', 'type': 'row', 'collapsed': True,
-                 'gridPos': {'x': 0, 'y': 17, 'w': 24, 'h': 1}, 'panels': summary})
+                 'gridPos': {'x': 0, 'y': 20, 'w': 24, 'h': 1}, 'panels': summary})
 overview.sort(key=lambda item: (item['gridPos']['y'], item['gridPos']['x']))
 save('monitoring-overview', '花火AI 服务总览', overview, 'business', variables() + [deepcopy(next(v for v in slow_vars if v['name'] == 'slow_seconds'))],
-     '首行按环境汇总预估出网成本和入口响应流量。HTTP 延迟、QPS 和 5xx 错误率还可按服务、主机、请求分类和业务分组筛选。')
+     '按环境展示接口出网流量 Top 10 和入口响应总量。HTTP 延迟、QPS 和 5xx 错误率还可按服务、主机、请求分类和业务分组筛选。')
 
 
 platform = [
