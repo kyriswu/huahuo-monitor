@@ -494,7 +494,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "label_replace(sum by(endpoint)(sum_over_time({job=\"huahuo_http_transfer\",env=\"test\",component=~\"${component:pipe}\"} | json endpoint=\"endpoint\", n=\"n\" | unwrap n | __error__=\"\"[$__range])), \"measure\", \"总流量\", \"endpoint\", \".*\")",
+          "expr": "sum by(endpoint)(sum_over_time({job=\"huahuo_http_transfer\",env=\"test\",component=~\"${component:pipe}\"} | json endpoint=\"endpoint\", n=\"n\" | unwrap n | __error__=\"\"[$__range]))",
           "legendFormat": "",
           "queryType": "instant",
           "editorMode": "code"
@@ -505,7 +505,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "label_replace(sum by(endpoint)(count_over_time({job=\"huahuo_http_transfer\",env=\"test\",component=~\"${component:pipe}\"} | json endpoint=\"endpoint\" | __error__=\"\"[$__range])), \"measure\", \"请求次数\", \"endpoint\", \".*\")",
+          "expr": "sum by(endpoint)(count_over_time({job=\"huahuo_http_transfer\",env=\"test\",component=~\"${component:pipe}\"} | json endpoint=\"endpoint\" | __error__=\"\"[$__range]))",
           "legendFormat": "",
           "queryType": "instant",
           "editorMode": "code"
@@ -516,7 +516,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "label_replace(avg_over_time({job=\"huahuo_http_transfer\",env=\"test\",component=~\"${component:pipe}\"} | json endpoint=\"endpoint\", n=\"n\" | unwrap n | __error__=\"\"[$__range]) by(endpoint), \"measure\", \"平均返回\", \"endpoint\", \".*\")",
+          "expr": "avg_over_time({job=\"huahuo_http_transfer\",env=\"test\",component=~\"${component:pipe}\"} | json endpoint=\"endpoint\", n=\"n\" | unwrap n | __error__=\"\"[$__range]) by(endpoint)",
           "legendFormat": "",
           "queryType": "instant",
           "editorMode": "code"
@@ -527,7 +527,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "label_replace(quantile_over_time(0.95,{job=\"huahuo_http_transfer\",env=\"test\",component=~\"${component:pipe}\"} | json endpoint=\"endpoint\", n=\"n\" | unwrap n | __error__=\"\"[$__range]) by(endpoint), \"measure\", \"P95\", \"endpoint\", \".*\")",
+          "expr": "quantile_over_time(0.95,{job=\"huahuo_http_transfer\",env=\"test\",component=~\"${component:pipe}\"} | json endpoint=\"endpoint\", n=\"n\" | unwrap n | __error__=\"\"[$__range]) by(endpoint)",
           "legendFormat": "",
           "queryType": "instant",
           "editorMode": "code"
@@ -547,8 +547,7 @@
         {
           "id": "labelsToFields",
           "options": {
-            "mode": "columns",
-            "valueLabel": "measure"
+            "mode": "columns"
           }
         },
         {
@@ -556,20 +555,35 @@
           "options": {}
         },
         {
+          "id": "filterFieldsByName",
+          "options": {
+            "include": {
+              "names": [
+                "endpoint",
+                "Value #A",
+                "Value #B",
+                "Value #C",
+                "Value #D"
+              ]
+            }
+          }
+        },
+        {
           "id": "organize",
           "options": {
-            "excludeByName": {
-              "Time": true
-            },
             "renameByName": {
-              "endpoint": "请求方法与接口"
+              "endpoint": "请求方法与接口",
+              "Value #A": "总流量",
+              "Value #B": "请求次数",
+              "Value #C": "平均返回",
+              "Value #D": "P95"
             },
             "indexByName": {
               "endpoint": 0,
-              "总流量": 1,
-              "请求次数": 2,
-              "平均返回": 3,
-              "P95": 4
+              "Value #A": 1,
+              "Value #B": 2,
+              "Value #C": 3,
+              "Value #D": 4
             }
           }
         }
