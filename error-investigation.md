@@ -4,7 +4,7 @@
 
 ## 查看顺序
 
-1. 打开 https://grafana.chuda.cc/d/monitoring-overview ，点击“时段 5xx 请求”。
+1. 在[服务总览](https://grafana.chuda.cc/d/monitoring-overview)点击「HTTP 5xx 错误率」，查看所选时段内的错误状态码和接口。
 2. 进入“HTTP 错误分析”（/d/http-errors），按所选时段统计 500、501、502、503、504 等状态码。横向堆叠柱按总数降序；悬停可看到各角色、方法、接口的错误次数。
 3. 点击柱子按状态码筛选；接口排行按数量降序。点击错误接口或数量进入本错误看板的逐条请求列表，保留环境、主机、角色、状态码、方法、接口及时间范围。慢请求排行进入专用“HTTP 请求日志详情”（/d/http-request-details，uid：`http-request-details`），保留环境、主机、角色、方法、接口、时间范围及慢请求阈值，并显示日志最早可查时间。
 4. 两处列表点击 traceId，都在“HTTP 请求日志”的原始日志面板（panel 12）查看真实关联行，不再依赖 Explore。入站日志提供 req.method/route，完成日志提供 res.statusCode/responseTime；只展示实际已记录的 err/stack 等信息，不表示请求体、响应体或完整业务处理过程已记录。

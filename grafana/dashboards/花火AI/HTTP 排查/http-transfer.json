@@ -1,7 +1,7 @@
 {
   "uid": "http-transfer",
   "title": "接口流量排行榜",
-  "description": "测试入口完成的 2xx 响应正文，按方法和路由模板汇总。默认排除安装包。每分钟采集，SSE 结束后计入。图谱代理仅统计一层。未知路径归入 :other。最多查询最近 72 小时。包含可能的内网调用，不含报文头和 TLS 开销。",
+  "description": "所选环境入口完成的 2xx 响应正文，按方法和路由模板汇总。默认排除安装包。每分钟采集，SSE 结束后计入。图谱代理仅统计一层。未知路径归入 :other。最多查询最近 72 小时。包含可能的内网调用，不含报文头和 TLS 开销。",
   "tags": [
     "花火AI"
   ],
@@ -27,6 +27,36 @@
   },
   "templating": {
     "list": [
+      {
+        "name": "env",
+        "label": "环境",
+        "type": "query",
+        "datasource": {
+          "type": "loki",
+          "uid": "loki"
+        },
+        "query": {
+          "type": 1,
+          "label": "env",
+          "stream": "{job=\"huahuo_http_transfer\"}",
+          "refId": "LokiVariableQueryEditor-VariableQuery"
+        },
+        "refresh": 2,
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".+",
+        "sort": 1,
+        "current": {
+          "text": [
+            "test"
+          ],
+          "value": [
+            "test"
+          ],
+          "selected": true
+        },
+        "options": []
+      },
       {
         "name": "component",
         "type": "custom",
@@ -95,7 +125,7 @@
         "type": "loki",
         "uid": "loki"
       },
-      "description": "测试入口完成的 2xx 响应正文，按方法和路由模板汇总。默认排除安装包。每分钟采集，SSE 结束后计入。图谱代理仅统计一层。未知路径归入 :other。最多查询最近 72 小时。包含可能的内网调用，不含报文头和 TLS 开销。",
+      "description": "所选环境入口完成的 2xx 响应正文，按方法和路由模板汇总。默认排除安装包。每分钟采集，SSE 结束后计入。图谱代理仅统计一层。未知路径归入 :other。最多查询最近 72 小时。包含可能的内网调用，不含报文头和 TLS 开销。",
       "fieldConfig": {
         "defaults": {
           "unit": "decbytes",
@@ -124,7 +154,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "sum(sum_over_time({job=\"huahuo_http_transfer\",env=\"test\",component=~\"${component:pipe}\"} | json endpoint=\"endpoint\", n=\"n\" | unwrap n | __error__=\"\"[$__range]))",
+          "expr": "sum(sum_over_time({job=\"huahuo_http_transfer\",env=~\"$env\",component=~\"${component:pipe}\"} | json n=\"n\" | unwrap n | __error__=\"\" [$__range]))",
           "legendFormat": "",
           "queryType": "instant",
           "editorMode": "code"
@@ -188,7 +218,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "sum(count_over_time({job=\"huahuo_http_transfer\",env=\"test\",component=~\"${component:pipe}\"}[$__range]))",
+          "expr": "sum(count_over_time({job=\"huahuo_http_transfer\",env=~\"$env\",component=~\"${component:pipe}\"}[$__range]))",
           "legendFormat": "",
           "queryType": "instant",
           "editorMode": "code"
@@ -252,7 +282,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "sum(sum_over_time({job=\"huahuo_http_transfer\",env=\"test\",component=~\"${component:pipe}\"} | json endpoint=\"endpoint\", n=\"n\" | unwrap n | __error__=\"\"[$__range])) / sum(count_over_time({job=\"huahuo_http_transfer\",env=\"test\",component=~\"${component:pipe}\"}[$__range]))",
+          "expr": "sum(sum_over_time({job=\"huahuo_http_transfer\",env=~\"$env\",component=~\"${component:pipe}\"} | json n=\"n\" | unwrap n | __error__=\"\" [$__range])) / sum(count_over_time({job=\"huahuo_http_transfer\",env=~\"$env\",component=~\"${component:pipe}\"}[$__range]))",
           "legendFormat": "",
           "queryType": "instant",
           "editorMode": "code"
@@ -316,7 +346,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "sum(sum_over_time({job=\"huahuo_http_transfer\",env=\"test\",component=~\"${component:pipe}\"} | json endpoint=\"endpoint\", n=\"n\" | unwrap n | __error__=\"\"[$__range])) * 0.8 / 1000000000",
+          "expr": "sum(sum_over_time({job=\"huahuo_http_transfer\",env=~\"$env\",component=~\"${component:pipe}\"} | json n=\"n\" | unwrap n | __error__=\"\" [$__range])) * 0.8 / 1000000000",
           "legendFormat": "",
           "queryType": "instant",
           "editorMode": "code"
@@ -351,7 +381,7 @@
         "type": "loki",
         "uid": "loki"
       },
-      "description": "测试入口完成的 2xx 响应正文，按方法和路由模板汇总。默认排除安装包。每分钟采集，SSE 结束后计入。图谱代理仅统计一层。未知路径归入 :other。最多查询最近 72 小时。包含可能的内网调用，不含报文头和 TLS 开销。 P95 为所选时段单次响应正文的第 95 百分位。",
+      "description": "所选环境入口完成的 2xx 响应正文，按方法和路由模板汇总。默认排除安装包。每分钟采集，SSE 结束后计入。图谱代理仅统计一层。未知路径归入 :other。最多查询最近 72 小时。包含可能的内网调用，不含报文头和 TLS 开销。 P95 为所选时段单次响应正文的第 95 百分位。",
       "fieldConfig": {
         "defaults": {
           "unit": "short",
@@ -494,7 +524,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "sum by(endpoint)(sum_over_time({job=\"huahuo_http_transfer\",env=\"test\",component=~\"${component:pipe}\"} | json endpoint=\"endpoint\", n=\"n\" | unwrap n | __error__=\"\"[$__range]))",
+          "expr": "sum by(endpoint)(sum_over_time({job=\"huahuo_http_transfer\",env=~\"$env\",component=~\"${component:pipe}\"} | json endpoint=\"endpoint\", n=\"n\" | unwrap n | __error__=\"\"[$__range]))",
           "legendFormat": "",
           "queryType": "instant",
           "editorMode": "code"
@@ -505,7 +535,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "sum by(endpoint)(count_over_time({job=\"huahuo_http_transfer\",env=\"test\",component=~\"${component:pipe}\"} | json endpoint=\"endpoint\" | __error__=\"\"[$__range]))",
+          "expr": "sum by(endpoint)(count_over_time({job=\"huahuo_http_transfer\",env=~\"$env\",component=~\"${component:pipe}\"} | json endpoint=\"endpoint\" | __error__=\"\"[$__range]))",
           "legendFormat": "",
           "queryType": "instant",
           "editorMode": "code"
@@ -516,7 +546,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "avg_over_time({job=\"huahuo_http_transfer\",env=\"test\",component=~\"${component:pipe}\"} | json endpoint=\"endpoint\", n=\"n\" | unwrap n | __error__=\"\"[$__range]) by(endpoint)",
+          "expr": "avg_over_time({job=\"huahuo_http_transfer\",env=~\"$env\",component=~\"${component:pipe}\"} | json endpoint=\"endpoint\", n=\"n\" | unwrap n | __error__=\"\"[$__range]) by(endpoint)",
           "legendFormat": "",
           "queryType": "instant",
           "editorMode": "code"
@@ -527,7 +557,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "quantile_over_time(0.95,{job=\"huahuo_http_transfer\",env=\"test\",component=~\"${component:pipe}\"} | json endpoint=\"endpoint\", n=\"n\" | unwrap n | __error__=\"\"[$__range]) by(endpoint)",
+          "expr": "quantile_over_time(0.95,{job=\"huahuo_http_transfer\",env=~\"$env\",component=~\"${component:pipe}\"} | json endpoint=\"endpoint\", n=\"n\" | unwrap n | __error__=\"\"[$__range]) by(endpoint)",
           "legendFormat": "",
           "queryType": "instant",
           "editorMode": "code"
@@ -741,7 +771,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "sum by(component)(sum_over_time({job=\"huahuo_http_transfer\",env=\"test\",component=~\"${component:pipe}\"} | json n=\"n\" | unwrap n | __error__=\"\" [5m]))",
+          "expr": "sum by(component)(sum_over_time({job=\"huahuo_http_transfer\",env=~\"$env\",component=~\"${component:pipe}\"} | json n=\"n\" | unwrap n | __error__=\"\" [5m]))",
           "legendFormat": "{{component}}",
           "queryType": "range",
           "editorMode": "code"

@@ -94,7 +94,9 @@ http_requests_total{job="application",exported_env="test"}
 
 ## Dashboard
 
-“花火AI”根目录的 [服务总览](https://grafana.chuda.cc/d/monitoring-overview) 首屏展示 QPS、5xx 比例、P95 耗时和抓取失败目标。下方的 Agent 首文本、Server 队列等待和实例采集状态提供进一步排查线索。展开“HTTP 请求构成与慢请求”可查看两级请求环形图、状态码和慢接口排行。
+Grafana 默认首页是「花火AI」目录的[服务总览](https://grafana.chuda.cc/d/monitoring-overview)。首行按环境展示预估出网成本和入口响应流量。点击费用或流量可查看同一时段的接口排名。入口流量取最近 72 小时内保留的成功响应正文，排除安装包，按 0.8 元/GB 估算费用。
+
+第二行展示所选时段的 P95 响应延迟、结束时刻前 5 分钟的平均 QPS 和所选时段的 HTTP 5xx 错误率，下方趋势使用 5 分钟窗口。服务、主机、请求分类和业务分组筛选作用于这些 HTTP 指标。展开对应分区可查看慢接口、Agent 首文本、Server 队列等待或实例采集状态。
 
 | 目录 | 看板 |
 | --- | --- |
