@@ -1872,6 +1872,12 @@
       "includeVars": true
     },
     {
+      "title": "接口流量排行榜",
+      "type": "link",
+      "url": "/d/http-transfer",
+      "keepTime": false
+    },
+    {
       "title": "Grafana Explore",
       "type": "link",
       "url": "/explore",

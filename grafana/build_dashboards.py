@@ -149,6 +149,8 @@ def dashboard_links(uid):
         items = [http, agent, server, platform]
     result = [{'title': title, 'type': 'link', 'url': url, 'keepTime': True, 'includeVars': True}
               for title, url in items if url.split('?')[0] != '/d/' + uid]
+    if uid in ('huahuo-server', 'monitoring-overview') and LOGS_ENABLED:
+        result.append({'title': '接口流量排行榜', 'type': 'link', 'url': '/d/http-transfer', 'keepTime': False})
     if uid in ('monitoring-overview', 'prometheus-health'):
         result.append({'title': 'Kubernetes', 'type': 'dashboards', 'tags': ['Kubernetes'],
                        'asDropdown': False, 'keepTime': True})
@@ -170,6 +172,8 @@ def save(uid, title, panels, folder, vars=None, description=''):
                  'timepicker': {'refresh_intervals': ['1m', '5m', '15m'] if LIGHT_MODE else ['30s', '1m', '5m']},
                  'annotations': {'list': []}, 'templating': {'list': vars or []}, 'panels': panels,
                  'links': dashboard_links(uid)}
+    if uid == 'http-transfer':
+        dashboard.update(refresh='5m', time={'from': 'now-24h', 'to': 'now'})
     section = {'monitoring-overview': '总览', 'agent-runtime': 'Agent',
                'server-workloads': 'Server', 'database-slow-sql': 'Server'}.get(uid, 'HTTP 排查')
     if folder == 'kubernetes':
@@ -551,6 +555,10 @@ if LOGS_ENABLED:
          '按接口、耗时和 traceId 查看已采集且仍保留的原始 HTTP 请求日志。')
 
 
+
+if LOGS_ENABLED:
+    from http_transfer import build_http_transfer
+    build_http_transfer(save, panel, field, LOKI)
 
 from http_overview import build_http_overview
 overview = build_http_overview(panel, table, field, query, semantic, request_bars,
