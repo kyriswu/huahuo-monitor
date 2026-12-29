@@ -1,0 +1,13 @@
+[Unit]
+Description=Private Prometheus remote write for the production collector
+Wants=network-online.target
+After=network-online.target
+
+[Socket]
+ListenStream=@LISTEN@
+NoDelay=true
+IPAddressDeny=any
+IPAddressAllow=@SOURCE_CIDR@
+
+[Install]
+WantedBy=sockets.target

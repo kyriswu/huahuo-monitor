@@ -1,0 +1,15 @@
+[Unit]
+Description=Pass the private TLS connection to the authenticated metrics receiver
+Requires=huahuo-monitor-private-write.socket
+After=huahuo-monitor-private-write.socket
+
+[Service]
+ExecStart=/usr/lib/systemd/systemd-socket-proxyd @UPSTREAM@
+DynamicUser=true
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+IPAddressDeny=any
+IPAddressAllow=@SOURCE_CIDR@
+IPAddressAllow=@UPSTREAM_CIDR@

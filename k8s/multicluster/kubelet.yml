@@ -1,0 +1,17 @@
+job_name: kubelet-resource
+scrape_interval: 30s
+scheme: https
+metrics_path: /metrics/resource
+authorization:
+  credentials_file: /var/run/secrets/kubernetes.io/serviceaccount/token
+tls_config:
+  ca_file: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+kubernetes_sd_configs:
+  - role: node
+relabel_configs:
+  - source_labels: [__meta_kubernetes_node_name]
+    target_label: node
+metric_relabel_configs:
+  - source_labels: [__name__]
+    regex: node_cpu_usage_seconds_total|node_memory_working_set_bytes|pod_cpu_usage_seconds_total|pod_memory_working_set_bytes|resource_scrape_error
+    action: keep

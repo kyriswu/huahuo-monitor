@@ -24,7 +24,18 @@ jobs:
           version: v1.35.5
       - name: Check Kubernetes schemas
         run: |
-          bash k8s/overlays/test/render.sh > "$RUNNER_TEMP/monitoring.yaml"
+          python3 -m venv "$RUNNER_TEMP/monitor-render"
+          "$RUNNER_TEMP/monitor-render/bin/pip" install --disable-pip-version-check PyYAML==6.0.3
+          renderer=("$RUNNER_TEMP/monitor-render/bin/python" k8s/multicluster/render.py)
+          image_repository=registry.example.invalid/monitor/arm64
+          bash k8s/overlays/test/render.sh > "$RUNNER_TEMP/monitoring-base.yaml"
+          "${renderer[@]}" central --dashboard grafana/kubernetes/kubernetes-status.json \
+            --client-cn ci-collector --image-repository "$image_repository" \
+            < "$RUNNER_TEMP/monitoring-base.yaml" > "$RUNNER_TEMP/monitoring.yaml"
+          "${renderer[@]}" production --application-config k8s/prometheus.yml \
+            --receiver https://127.0.0.1:8443/api/v1/write --namespace applications \
+            --pull-secret registry-read --image-repository "$image_repository" > "$RUNNER_TEMP/monitoring-prod.yaml"
+          "${renderer[@]}" test-permissions > "$RUNNER_TEMP/monitoring-test-rbac.yaml"
           GRAFANA_AUTH_IMAGE='registry.example.test/monitor/grafana-auth@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef' \
           GRAFANA_PUBLIC_ORIGIN='https://monitor.example.test' \
           HUAHUO_AUTH_URL='http://huahuo-auth.example-apps.svc.cluster.local:8080' \
@@ -35,7 +46,8 @@ jobs:
             https://github.com/yannh/kubeconform/releases/download/v0.8.0/kubeconform-linux-amd64.tar.gz \
             | tar -xz -C "$RUNNER_TEMP" kubeconform
           "$RUNNER_TEMP/kubeconform" -strict -summary -kubernetes-version 1.35.5 \
-            "$RUNNER_TEMP/monitoring.yaml" "$RUNNER_TEMP/monitoring-auth.yaml" k8s/application-access.yaml \
+            "$RUNNER_TEMP/monitoring-base.yaml" "$RUNNER_TEMP/monitoring.yaml" "$RUNNER_TEMP/monitoring-auth.yaml" \
+            "$RUNNER_TEMP/monitoring-prod.yaml" "$RUNNER_TEMP/monitoring-test-rbac.yaml" k8s/application-access.yaml \
             k8s/server-metrics-policy.yaml k8s/ingress.yaml k8s/overlays/test/deployer-rbac.yaml
       - name: Test Grafana authorization gateway
         run: |
