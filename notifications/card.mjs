@@ -1,5 +1,6 @@
 import {parseSourceMessage,sourceRef} from './local-source.mjs';
 import {displayText,displayResult} from './display.mjs';
+import {productionWorkflows, productionCard} from './production.mjs';
 import {serverReleaseCard} from './server-release.mjs';
 import {serverCiWorkflow, serverCiPath, serverReleaseWorkflow, serverReleasePath} from './github.mjs';
 import {cardField, cardHeading, cardText, describeDuration, metadataColumn, notificationHeader} from './card-layout.mjs';
@@ -49,7 +50,9 @@ function singleLine(value) {
 
 function validateRun(run, repository) {
  const config = repositories[repository];
- const path = repository === serverRepo ? serverWorkflows.get(run?.workflow_id)
+ const production = productionWorkflows.get(repository);
+ const path = production && run?.workflow_id === production.id ? production.path
+  : repository === serverRepo ? serverWorkflows.get(run?.workflow_id)
   : run?.name === config?.workflow ? config?.path : undefined;
  if (!path || run?.repository?.full_name !== repository || run.repository.id !== config.id
   || typeof run.path !== 'string' || run.path.split('@', 1)[0] !== path
@@ -129,11 +132,17 @@ export async function prepareNotification(event, read, {deploymentInProgress}={}
  if (event.repository.id !== config.id) throw Error('NOTIFICATION_EVENT_INVALID');
  const verified = await read('/actions/runs/'+run.id+'/attempts/'+run.run_attempt);
  validateRun(verified, repository);
- const workflowKey = repository === serverRepo ? 'workflow_id' : 'name';
+ const production = productionWorkflows.get(repository);
+ const isProduction = production && production.id === run.workflow_id;
+ const workflowKey = repository === serverRepo || isProduction ? 'workflow_id' : 'name';
  for (const key of ['id','run_attempt',workflowKey,'head_sha','event','head_branch','conclusion']) {
   if (verified[key] !== run[key]) throw Error('NOTIFICATION_EVENT_MISMATCH');
  }
 
+ if (isProduction) {
+  const card = await productionCard(verified, repository, config.label, production, read);
+  return card ? notification(run, repository, config, card) : null;
+ }
  const pullRequestRun = ['pull_request','pull_request_target'].includes(verified.event);
  if (repository === serverRepo && verified.workflow_id === serverReleaseWorkflow) {
   if (verified.head_branch !== 'main' || verified.head_repository?.id !== config.id ||
