@@ -1,0 +1,20 @@
+name: metrics-gateway
+image: ${IMAGE_REPOSITORY}@sha256:909d6fe62d48c1f1f1ed855203dbf79cc8869d8debe8875caa8a9cbcff995bb2
+imagePullPolicy: IfNotPresent
+command: [nginx]
+args: [-c, /etc/metrics-gateway/nginx.conf, -g, "daemon off;"]
+ports:
+  - {name: remote-write, containerPort: 9443}
+securityContext:
+  runAsNonRoot: true
+  runAsUser: 65534
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities: {drop: [ALL]}
+resources:
+  requests: {cpu: 10m, memory: 16Mi}
+  limits: {memory: 64Mi}
+volumeMounts:
+  - {name: metrics-gateway-config, mountPath: /etc/metrics-gateway, readOnly: true}
+  - {name: metrics-gateway-tls, mountPath: /etc/write-tls, readOnly: true}
+  - {name: metrics-gateway-tmp, mountPath: /tmp}

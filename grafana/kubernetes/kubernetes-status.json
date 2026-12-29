@@ -1,7 +1,7 @@
 {
   "uid": "kubernetes-status",
   "title": "Kubernetes 工作负载",
-  "description": "查看监控和业务命名空间的 Pod、容器重启、工作负载副本与 Kubernetes 告警事件。",
+  "description": "按环境查看节点与 Pod 的 CPU、内存、服务副本和容器重启。",
   "tags": [
     "平台运维",
     "Kubernetes"
@@ -29,6 +29,30 @@
   "templating": {
     "list": [
       {
+        "name": "env",
+        "label": "环境",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "query": {
+          "query": "label_values(up{job=\"kube-state-metrics\"}, env)",
+          "refId": "StandardVariableQuery"
+        },
+        "definition": "label_values(up{job=\"kube-state-metrics\"}, env)",
+        "refresh": 1,
+        "multi": false,
+        "includeAll": false,
+        "sort": 1,
+        "current": {
+          "selected": true,
+          "text": "test",
+          "value": "test"
+        },
+        "options": []
+      },
+      {
         "name": "namespace",
         "label": "命名空间",
         "type": "query",
@@ -37,10 +61,10 @@
           "uid": "prometheus"
         },
         "query": {
-          "query": "label_values(kube_pod_info{job=\"kube-state-metrics\"}, namespace)",
+          "query": "label_values(kube_pod_info{job=\"kube-state-metrics\",env=\"$env\"}, namespace)",
           "refId": "StandardVariableQuery"
         },
-        "definition": "label_values(kube_pod_info{job=\"kube-state-metrics\"}, namespace)",
+        "definition": "label_values(kube_pod_info{job=\"kube-state-metrics\",env=\"$env\"}, namespace)",
         "refresh": 1,
         "multi": true,
         "includeAll": true,
@@ -49,10 +73,10 @@
         "current": {
           "selected": true,
           "text": [
-            "All"
+            "ns-applications"
           ],
           "value": [
-            "$__all"
+            "ns-applications"
           ]
         },
         "options": []
@@ -127,7 +151,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "up{job=\"kube-state-metrics\"}",
+          "expr": "up{job=\"kube-state-metrics\",env=\"$env\"}",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -195,7 +219,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "count((kube_pod_status_phase{job=\"kube-state-metrics\",namespace=~\"$namespace\",phase=~\"Pending|Unknown\"} == 1) or on (namespace,pod,uid) ((kube_pod_status_phase{job=\"kube-state-metrics\",namespace=~\"$namespace\",phase=\"Running\"} == 1) unless on (namespace,pod,uid) (kube_pod_status_ready{job=\"kube-state-metrics\",namespace=~\"$namespace\",condition=\"true\"} == 1))) or on () (0 * (up{job=\"kube-state-metrics\"} == 1))",
+          "expr": "count((kube_pod_status_phase{job=\"kube-state-metrics\",env=\"$env\",namespace=~\"$namespace\",phase=~\"Pending|Unknown\"} == 1) or on (env,namespace,pod,uid) ((kube_pod_status_phase{job=\"kube-state-metrics\",env=\"$env\",namespace=~\"$namespace\",phase=\"Running\"} == 1) unless on (env,namespace,pod,uid) (kube_pod_status_ready{job=\"kube-state-metrics\",env=\"$env\",namespace=~\"$namespace\",condition=\"true\"} == 1))) or on () (0 * (up{job=\"kube-state-metrics\",env=\"$env\"} == 1))",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -263,7 +287,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "count(label_replace(label_replace((kube_deployment_spec_replicas{job=\"kube-state-metrics\",namespace=~\"$namespace\"} - kube_deployment_status_replicas_available{job=\"kube-state-metrics\",namespace=~\"$namespace\"}) > 0, \"workload\", \"$1\", \"deployment\", \"(.+)\"), \"kind\", \"Deployment\", \"workload\", \"(.+)\") or label_replace(label_replace((kube_statefulset_replicas{job=\"kube-state-metrics\",namespace=~\"$namespace\"} - kube_statefulset_status_replicas_ready{job=\"kube-state-metrics\",namespace=~\"$namespace\"}) > 0, \"workload\", \"$1\", \"statefulset\", \"(.+)\"), \"kind\", \"StatefulSet\", \"workload\", \"(.+)\") or label_replace(label_replace((kube_daemonset_status_desired_number_scheduled{job=\"kube-state-metrics\",namespace=~\"$namespace\"} - kube_daemonset_status_number_available{job=\"kube-state-metrics\",namespace=~\"$namespace\"}) > 0, \"workload\", \"$1\", \"daemonset\", \"(.+)\"), \"kind\", \"DaemonSet\", \"workload\", \"(.+)\")) or on () (0 * (up{job=\"kube-state-metrics\"} == 1))",
+          "expr": "count(label_replace(label_replace((kube_deployment_spec_replicas{job=\"kube-state-metrics\",env=\"$env\",namespace=~\"$namespace\"} - kube_deployment_status_replicas_available{job=\"kube-state-metrics\",env=\"$env\",namespace=~\"$namespace\"}) > 0, \"workload\", \"$1\", \"deployment\", \"(.+)\"), \"kind\", \"Deployment\", \"workload\", \"(.+)\") or label_replace(label_replace((kube_statefulset_replicas{job=\"kube-state-metrics\",env=\"$env\",namespace=~\"$namespace\"} - kube_statefulset_status_replicas_ready{job=\"kube-state-metrics\",env=\"$env\",namespace=~\"$namespace\"}) > 0, \"workload\", \"$1\", \"statefulset\", \"(.+)\"), \"kind\", \"StatefulSet\", \"workload\", \"(.+)\") or label_replace(label_replace((kube_daemonset_status_desired_number_scheduled{job=\"kube-state-metrics\",env=\"$env\",namespace=~\"$namespace\"} - kube_daemonset_status_number_available{job=\"kube-state-metrics\",env=\"$env\",namespace=~\"$namespace\"}) > 0, \"workload\", \"$1\", \"daemonset\", \"(.+)\"), \"kind\", \"DaemonSet\", \"workload\", \"(.+)\")) or on () (0 * (up{job=\"kube-state-metrics\",env=\"$env\"} == 1))",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -328,7 +352,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(increase(kube_pod_container_status_restarts_total{job=\"kube-state-metrics\",namespace=~\"$namespace\"}[$__range])) or on () (0 * (up{job=\"kube-state-metrics\"} == 1))",
+          "expr": "sum(increase(kube_pod_container_status_restarts_total{job=\"kube-state-metrics\",env=\"$env\",namespace=~\"$namespace\"}[$__range])) or on () (0 * (up{job=\"kube-state-metrics\",env=\"$env\"} == 1))",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -355,12 +379,876 @@
       }
     },
     {
+      "id": 11,
+      "title": "节点 CPU 使用量",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 12,
+        "h": 7
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "最近五分钟平均使用的 CPU 核数。",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "cores",
+          "noValue": "暂无数据",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": false,
+            "axisBorderShow": false,
+            "axisPlacement": "auto",
+            "scaleDistribution": {
+              "type": "linear"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "api-server"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "API 服务"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "admin"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "管理端"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "purple"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "worker"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "后台处理"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "green"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "scheduler"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "定时任务"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "agent"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Agent"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(node_cpu_usage_seconds_total{job=\"kubelet-resource\",env=\"$env\"}[5m])",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "legendFormat": "{{node}}",
+          "instant": false,
+          "range": true,
+          "format": "time_series"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 12,
+      "title": "节点内存工作集",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 12,
+        "y": 4,
+        "w": 12,
+        "h": 7
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "noValue": "暂无数据",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": false,
+            "axisBorderShow": false,
+            "axisPlacement": "auto",
+            "scaleDistribution": {
+              "type": "linear"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "api-server"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "API 服务"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "admin"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "管理端"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "purple"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "worker"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "后台处理"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "green"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "scheduler"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "定时任务"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "agent"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Agent"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "node_memory_working_set_bytes{job=\"kubelet-resource\",env=\"$env\"}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "legendFormat": "{{node}}",
+          "instant": false,
+          "range": true,
+          "format": "time_series"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 13,
+      "title": "Pod CPU 使用量",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 11,
+        "w": 12,
+        "h": 7
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "cores",
+          "noValue": "暂无数据",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": false,
+            "axisBorderShow": false,
+            "axisPlacement": "auto",
+            "scaleDistribution": {
+              "type": "linear"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "api-server"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "API 服务"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "admin"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "管理端"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "purple"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "worker"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "后台处理"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "green"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "scheduler"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "定时任务"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "agent"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Agent"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(pod_cpu_usage_seconds_total{job=\"kubelet-resource\",env=\"$env\",namespace=~\"$namespace\"}[5m])",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "legendFormat": "{{pod}}",
+          "instant": false,
+          "range": true,
+          "format": "time_series"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 14,
+      "title": "Pod 内存工作集",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 12,
+        "y": 11,
+        "w": 12,
+        "h": 7
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "noValue": "暂无数据",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": false,
+            "axisBorderShow": false,
+            "axisPlacement": "auto",
+            "scaleDistribution": {
+              "type": "linear"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "api-server"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "API 服务"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "admin"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "管理端"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "purple"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "worker"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "后台处理"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "green"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "scheduler"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "定时任务"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "agent"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Agent"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "pod_memory_working_set_bytes{job=\"kubelet-resource\",env=\"$env\",namespace=~\"$namespace\"}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "legendFormat": "{{pod}}",
+          "instant": false,
+          "range": true,
+          "format": "time_series"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 15,
+      "title": "服务副本状态",
+      "type": "table",
+      "gridPos": {
+        "x": 0,
+        "y": 18,
+        "w": 24,
+        "h": 9
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "暂无数据",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "decimals": 0,
+          "custom": {
+            "align": "left",
+            "cellOptions": {
+              "type": "auto"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "角色"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "api-server": {
+                        "text": "API 服务"
+                      },
+                      "admin": {
+                        "text": "管理端"
+                      },
+                      "worker": {
+                        "text": "后台处理"
+                      },
+                      "scheduler": {
+                        "text": "定时任务"
+                      },
+                      "agent": {
+                        "text": "Agent"
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.width",
+                "value": 120
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "服务"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "huahuo-server": {
+                        "text": "Server"
+                      },
+                      "huahuo-agent": {
+                        "text": "Agent"
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.width",
+                "value": 110
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (env,namespace,workload) (label_replace(kube_deployment_spec_replicas{job=\"kube-state-metrics\",env=\"$env\",namespace=~\"$namespace\"}, \"workload\", \"$1\", \"deployment\", \"(.+)\")) or max by (env,namespace,workload) (label_replace(kube_statefulset_replicas{job=\"kube-state-metrics\",env=\"$env\",namespace=~\"$namespace\"}, \"workload\", \"$1\", \"statefulset\", \"(.+)\")) or max by (env,namespace,workload) (label_replace(kube_daemonset_status_desired_number_scheduled{job=\"kube-state-metrics\",env=\"$env\",namespace=~\"$namespace\"}, \"workload\", \"$1\", \"daemonset\", \"(.+)\"))",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        },
+        {
+          "refId": "B",
+          "expr": "max by (env,namespace,workload) (label_replace(kube_deployment_status_replicas_available{job=\"kube-state-metrics\",env=\"$env\",namespace=~\"$namespace\"}, \"workload\", \"$1\", \"deployment\", \"(.+)\")) or max by (env,namespace,workload) (label_replace(kube_statefulset_status_replicas_ready{job=\"kube-state-metrics\",env=\"$env\",namespace=~\"$namespace\"}, \"workload\", \"$1\", \"statefulset\", \"(.+)\")) or max by (env,namespace,workload) (label_replace(kube_daemonset_status_number_available{job=\"kube-state-metrics\",env=\"$env\",namespace=~\"$namespace\"}, \"workload\", \"$1\", \"daemonset\", \"(.+)\"))",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "cellHeight": "md",
+        "sortBy": [
+          {
+            "displayName": "工作负载",
+            "desc": false
+          }
+        ],
+        "footer": {
+          "show": false
+        }
+      },
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "filterFieldsByName",
+          "options": {
+            "include": {
+              "names": [
+                "namespace",
+                "workload",
+                "Value #A",
+                "Value #B"
+              ]
+            }
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {},
+            "indexByName": {
+              "namespace": 0,
+              "workload": 1,
+              "Value #A": 2,
+              "Value #B": 3
+            },
+            "renameByName": {
+              "namespace": "命名空间",
+              "workload": "工作负载",
+              "Value #A": "期望副本",
+              "Value #B": "可用副本"
+            }
+          }
+        }
+      ]
+    },
+    {
       "id": 5,
       "title": "当前 Pod 状态",
       "type": "table",
       "gridPos": {
         "x": 0,
-        "y": 4,
+        "y": 27,
         "w": 12,
         "h": 10
       },
@@ -464,7 +1352,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "(kube_pod_status_phase{job=\"kube-state-metrics\",namespace=~\"$namespace\",phase=~\"Pending|Running|Unknown\"} == 1) * on (namespace,pod,uid) group_left(node) kube_pod_info{job=\"kube-state-metrics\",namespace=~\"$namespace\"}",
+          "expr": "(kube_pod_status_phase{job=\"kube-state-metrics\",env=\"$env\",namespace=~\"$namespace\",phase=~\"Pending|Running|Unknown\"} == 1) * on (env,namespace,pod,uid) group_left(node) kube_pod_info{job=\"kube-state-metrics\",env=\"$env\",namespace=~\"$namespace\"}",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -528,7 +1416,7 @@
       "type": "table",
       "gridPos": {
         "x": 12,
-        "y": 4,
+        "y": 27,
         "w": 12,
         "h": 10
       },
@@ -632,7 +1520,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "label_replace(label_replace((kube_deployment_spec_replicas{job=\"kube-state-metrics\",namespace=~\"$namespace\"} - kube_deployment_status_replicas_available{job=\"kube-state-metrics\",namespace=~\"$namespace\"}) > 0, \"workload\", \"$1\", \"deployment\", \"(.+)\"), \"kind\", \"Deployment\", \"workload\", \"(.+)\") or label_replace(label_replace((kube_statefulset_replicas{job=\"kube-state-metrics\",namespace=~\"$namespace\"} - kube_statefulset_status_replicas_ready{job=\"kube-state-metrics\",namespace=~\"$namespace\"}) > 0, \"workload\", \"$1\", \"statefulset\", \"(.+)\"), \"kind\", \"StatefulSet\", \"workload\", \"(.+)\") or label_replace(label_replace((kube_daemonset_status_desired_number_scheduled{job=\"kube-state-metrics\",namespace=~\"$namespace\"} - kube_daemonset_status_number_available{job=\"kube-state-metrics\",namespace=~\"$namespace\"}) > 0, \"workload\", \"$1\", \"daemonset\", \"(.+)\"), \"kind\", \"DaemonSet\", \"workload\", \"(.+)\")",
+          "expr": "label_replace(label_replace((kube_deployment_spec_replicas{job=\"kube-state-metrics\",env=\"$env\",namespace=~\"$namespace\"} - kube_deployment_status_replicas_available{job=\"kube-state-metrics\",env=\"$env\",namespace=~\"$namespace\"}) > 0, \"workload\", \"$1\", \"deployment\", \"(.+)\"), \"kind\", \"Deployment\", \"workload\", \"(.+)\") or label_replace(label_replace((kube_statefulset_replicas{job=\"kube-state-metrics\",env=\"$env\",namespace=~\"$namespace\"} - kube_statefulset_status_replicas_ready{job=\"kube-state-metrics\",env=\"$env\",namespace=~\"$namespace\"}) > 0, \"workload\", \"$1\", \"statefulset\", \"(.+)\"), \"kind\", \"StatefulSet\", \"workload\", \"(.+)\") or label_replace(label_replace((kube_daemonset_status_desired_number_scheduled{job=\"kube-state-metrics\",env=\"$env\",namespace=~\"$namespace\"} - kube_daemonset_status_number_available{job=\"kube-state-metrics\",env=\"$env\",namespace=~\"$namespace\"}) > 0, \"workload\", \"$1\", \"daemonset\", \"(.+)\"), \"kind\", \"DaemonSet\", \"workload\", \"(.+)\")",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -696,7 +1584,7 @@
       "type": "table",
       "gridPos": {
         "x": 0,
-        "y": 14,
+        "y": 37,
         "w": 12,
         "h": 8
       },
@@ -800,7 +1688,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "kube_pod_container_status_waiting_reason{job=\"kube-state-metrics\",namespace=~\"$namespace\"} == 1",
+          "expr": "kube_pod_container_status_waiting_reason{job=\"kube-state-metrics\",env=\"$env\",namespace=~\"$namespace\"} == 1",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -864,7 +1752,7 @@
       "type": "table",
       "gridPos": {
         "x": 12,
-        "y": 14,
+        "y": 37,
         "w": 12,
         "h": 8
       },
@@ -968,7 +1856,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "increase(kube_pod_container_status_restarts_total{job=\"kube-state-metrics\",namespace=~\"$namespace\"}[$__range]) > 0",
+          "expr": "increase(kube_pod_container_status_restarts_total{job=\"kube-state-metrics\",env=\"$env\",namespace=~\"$namespace\"}[$__range]) > 0",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -1032,7 +1920,7 @@
       "type": "table",
       "gridPos": {
         "x": 0,
-        "y": 22,
+        "y": 45,
         "w": 24,
         "h": 8
       },
@@ -1136,7 +2024,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "(kube_pod_status_phase{job=\"kube-state-metrics\",namespace=~\"$namespace\",phase=\"Running\"} == 1) unless on (namespace,pod,uid) (kube_pod_status_ready{job=\"kube-state-metrics\",namespace=~\"$namespace\",condition=\"true\"} == 1)",
+          "expr": "(kube_pod_status_phase{job=\"kube-state-metrics\",env=\"$env\",namespace=~\"$namespace\",phase=\"Running\"} == 1) unless on (env,namespace,pod,uid) (kube_pod_status_ready{job=\"kube-state-metrics\",env=\"$env\",namespace=~\"$namespace\",condition=\"true\"} == 1)",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -1198,7 +2086,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 30,
+        "y": 53,
         "w": 24,
         "h": 12
       },
@@ -1211,7 +2099,7 @@
           },
           "queryType": "range",
           "editorMode": "code",
-          "expr": "{job=\"kubernetes-events\",namespace=~\"$namespace\"} | logfmt | type=\"Warning\""
+          "expr": "{job=\"kubernetes-events\",namespace=~\"$namespace\"} | label_format source_env=`{{ if .env }}{{ .env }}{{ else }}test{{ end }}` | source_env=\"$env\" | logfmt | type=\"Warning\""
         }
       ],
       "options": {

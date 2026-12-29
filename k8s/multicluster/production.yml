@@ -1,0 +1,67 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: huahuo-metrics-collector, namespace: "${APPLICATION_NAMESPACE}"}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: huahuo-metrics-workloads, namespace: "${APPLICATION_NAMESPACE}"}
+rules:
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [list, watch]
+  - apiGroups: [apps]
+    resources: [deployments, statefulsets, daemonsets]
+    verbs: [list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: huahuo-metrics-workloads, namespace: "${APPLICATION_NAMESPACE}"}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: huahuo-metrics-workloads}
+subjects:
+  - {kind: ServiceAccount, name: huahuo-metrics-collector, namespace: "${APPLICATION_NAMESPACE}"}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: huahuo-metrics-collector, namespace: "${APPLICATION_NAMESPACE}"}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app.kubernetes.io/name: huahuo-metrics-collector}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: huahuo-metrics-collector, app.kubernetes.io/part-of: huahuo-monitor}
+    spec:
+      serviceAccountName: huahuo-metrics-collector
+      imagePullSecrets: [{name: "${IMAGE_PULL_SECRET}"}]
+      nodeSelector: {kubernetes.io/arch: arm64}
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        fsGroup: 65534
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: agent
+          image: ${IMAGE_REPOSITORY}@sha256:2e2c559c3067d1cf55e1ff999ffea09f75e5b8d30cf7c06ac424766370280103
+          args: [--agent, --config.file=/etc/collector/prometheus.yml, --storage.agent.path=/buffer, --web.listen-address=127.0.0.1:9095]
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          resources: {requests: {cpu: 40m, memory: 96Mi}, limits: {memory: 320Mi}}
+          readinessProbe:
+            exec: {command: [sh, -ec, 'wget -q -T 2 -O /dev/null http://127.0.0.1:9095/-/ready && wget -q -T 2 -O /dev/null http://127.0.0.1:8081/readyz']}
+            periodSeconds: 15
+            timeoutSeconds: 5
+          volumeMounts:
+            - {name: config, mountPath: /etc/collector, readOnly: true}
+            - {name: client-tls, mountPath: /etc/write-tls, readOnly: true}
+            - {name: buffer, mountPath: /buffer}
+        - name: kube-state-metrics
+          image: ${IMAGE_REPOSITORY}@sha256:6a8ccb592fda5f0cd0e73226fe8ba9be92836db26517b54c5b584b57bf9ed034
+          args: [--host=127.0.0.1, --telemetry-host=127.0.0.1, "--namespaces=${APPLICATION_NAMESPACE}", "--resources=pods,deployments,statefulsets,daemonsets"]
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          resources: {requests: {cpu: 15m, memory: 32Mi}, limits: {memory: 96Mi}}
+      volumes:
+        - {name: config, configMap: {name: huahuo-metrics-scrape}}
+        - {name: client-tls, secret: {secretName: huahuo-metrics-write-client, defaultMode: 288}}
+        - {name: buffer, emptyDir: {sizeLimit: 384Mi}}

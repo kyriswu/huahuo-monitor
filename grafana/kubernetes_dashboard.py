@@ -1,9 +1,9 @@
 """Provision the Kubernetes workload status dashboard."""
 def build_kubernetes_dashboard(save, panel, table, field, semantic, variable, loki):
-    scrape = 'up{job="kube-state-metrics"}'
-    labels = 'job="kube-state-metrics",namespace=~"$namespace"'
+    scrape = 'up{job="kube-state-metrics",env="$env"}'
+    labels = 'job="kube-state-metrics",env="$env",namespace=~"$namespace"'
     scope = f'{{{labels}}}'
-    pod_key = 'on (namespace,pod,uid)'
+    pod_key = 'on (env,namespace,pod,uid)'
     active_phase = f'kube_pod_status_phase{{{labels},phase=~"Pending|Running|Unknown"}} == 1'
     waiting_phase = f'kube_pod_status_phase{{{labels},phase=~"Pending|Unknown"}} == 1'
     running_phase = f'kube_pod_status_phase{{{labels},phase="Running"}} == 1'
@@ -12,11 +12,15 @@ def build_kubernetes_dashboard(save, panel, table, field, semantic, variable, lo
     bad_pods = f'({waiting_phase}) or {pod_key} ({running_unready})'
     restarts = f'increase(kube_pod_container_status_restarts_total{scope}[$__range])'
     replica_gaps = []
+    expected, available_counts = [], []
     for kind, name, desired, available in (
         ('Deployment', 'deployment', 'kube_deployment_spec_replicas', 'kube_deployment_status_replicas_available'),
         ('StatefulSet', 'statefulset', 'kube_statefulset_replicas', 'kube_statefulset_status_replicas_ready'),
         ('DaemonSet', 'daemonset', 'kube_daemonset_status_desired_number_scheduled', 'kube_daemonset_status_number_available'),
     ):
+        for metric, series in ((desired, expected), (available, available_counts)):
+            item = f'label_replace({metric}{scope}, "workload", "$1", "{name}", "(.+)")'
+            series.append(f'max by (env,namespace,workload) ({item})')
         gap = f'({desired}{scope} - {available}{scope}) > 0'
         named = f'label_replace({gap}, "workload", "$1", "{name}", "(.+)")'
         replica_gaps.append(f'label_replace({named}, "kind", "{kind}", "workload", "(.+)")')
@@ -47,12 +51,38 @@ def build_kubernetes_dashboard(save, panel, table, field, semantic, variable, lo
         {'id': 10, 'title': 'Kubernetes 告警事件', 'type': 'logs', 'datasource': loki,
          'gridPos': {'x': 0, 'y': 30, 'w': 24, 'h': 12},
          'targets': [{'refId': 'A', 'datasource': loki, 'queryType': 'range', 'editorMode': 'code',
-                      'expr': '{job="kubernetes-events",namespace=~"$namespace"} | logfmt | type="Warning"'}],
+                      'expr': '{job="kubernetes-events",namespace=~"$namespace"} | label_format source_env=`{{ if .env }}{{ .env }}{{ else }}test{{ end }}` | source_env="$env" | logfmt | type="Warning"'}],
          'options': {'showTime': True, 'wrapLogMessage': True, 'enableLogDetails': True}},
     ]
     field(panels[0], 'Value', {'mappings': [{'type': 'value', 'options': {
         '0': {'text': '异常'}, '1': {'text': '正常'},
     }}]})
-    namespace = variable('namespace', '命名空间', 'label_values(kube_pod_info{job="kube-state-metrics"}, namespace)')
-    save('kubernetes-status', 'Kubernetes 工作负载', panels, 'kubernetes', [namespace],
-         '查看监控和业务命名空间的 Pod、容器重启、工作负载副本与 Kubernetes 告警事件。')
+    # Keep resource use and replica counts visible before the diagnostic tables.
+    for item in panels[4:]:
+        item['gridPos']['y'] += 23
+    resource = 'job="kubelet-resource",env="$env"'
+    pods = resource + ',namespace=~"$namespace"'
+    panels.extend([
+        panel(11, '节点 CPU 使用量', 'timeseries', (0, 4, 12, 7),
+              f'rate(node_cpu_usage_seconds_total{{{resource}}}[5m])', 'cores',
+              '最近五分钟平均使用的 CPU 核数。', '{{node}}'),
+        panel(12, '节点内存工作集', 'timeseries', (12, 4, 12, 7),
+              f'node_memory_working_set_bytes{{{resource}}}', 'bytes', legend='{{node}}'),
+        panel(13, 'Pod CPU 使用量', 'timeseries', (0, 11, 12, 7),
+              f'rate(pod_cpu_usage_seconds_total{{{pods}}}[5m])', 'cores', legend='{{pod}}'),
+        panel(14, 'Pod 内存工作集', 'timeseries', (12, 11, 12, 7),
+              f'pod_memory_working_set_bytes{{{pods}}}', 'bytes', legend='{{pod}}'),
+    ])
+    workloads = table(15, '服务副本状态', (0, 18, 24, 9), ' or '.join(expected),
+                      {'namespace': '命名空间', 'workload': '工作负载', 'Value #A': '期望副本',
+                       'Value #B': '可用副本'}, sort='workload', descending=False)
+    workloads['targets'].append({**workloads['targets'][0], 'refId': 'B', 'expr': ' or '.join(available_counts)})
+    workloads['transformations'].insert(0, {'id': 'merge', 'options': {}})
+    panels.append(workloads)
+    panels.sort(key=lambda item: (item['gridPos']['y'], item['gridPos']['x']))
+    env = variable('env', '环境', 'label_values(up{job="kube-state-metrics"}, env)', 'test')
+    env.update(multi=False, includeAll=False, current={'selected': True, 'text': 'test', 'value': 'test'})
+    env.pop('allValue', None)
+    namespace = variable('namespace', '命名空间', 'label_values(kube_pod_info{job="kube-state-metrics",env="$env"}, namespace)', 'ns-applications')
+    save('kubernetes-status', 'Kubernetes 工作负载', panels, 'kubernetes', [env, namespace],
+         '按环境查看节点与 Pod 的 CPU、内存、服务副本和容器重启。')
